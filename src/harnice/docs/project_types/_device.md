@@ -52,7 +52,7 @@ When a Device is built in Harnice, here's what happens:
 1. Harnice runs the build instructions if it's found in the device directory.
 1. The signals list is validated and verified.
 1. A block diagram symbol SVG that can represent this device in a system block diagram is generated or updated based on the signals list.
-1. Every signals-list `connector_id` gets a mate connector with that same id. The build adds any that are missing, at the origin.
+1. Every signals-list `connector_id` gets a node with that same id. The build adds any that are missing, at the origin.
 
 The first build writes these instructions when `build.py` does not exist yet.
 
@@ -62,9 +62,9 @@ The first build writes these instructions when `build.py` does not exist yet.
 
 ## Physical model
 
-A device body is `fileio.path("body")` (`body.step`). Mate connectors live in `attributes.json` under `mate_connectors`. How to write the solid, place mates, paste a face picture, and arrange devices in a system is [CAD](../interacting_with_data/cad.md).
+A device body is `fileio.path("body")` (`body.step`). Its nodes live in `attributes.json` under `nodes`. How to write the solid, place nodes, paste a face picture, and arrange devices in a system is [CAD](../interacting_with_data/cad.md).
 
-Open **attributes** to read and write `attributes.json`. Changes autosave. Open **physical model** to move mate connectors on the solid the build wrote, and to paste a picture on a face. A pasted picture stays through the next build when `images` names that file, or when the macro that rewrites `body.step` is commented out. The PNG stays in `body_images/` either way. Every signals-list `connector_id` has a mate with that same id. The build adds any that are missing, at the origin, and that writes `mate_connectors` when the key is absent. The physical model page reads those mates. It does not add them.
+Open **attributes** to read and write `attributes.json`. Changes autosave. Open **physical model** to move nodes on the solid the build wrote, and to paste a picture on a face. A pasted picture stays through the next build when `images` names that file, or when the macro that rewrites `body.step` is commented out. The PNG stays in `body_images/` either way. Every signals-list `connector_id` has a node with that same id. The build adds any that are missing, at the origin, and that writes `nodes` when the key is absent. The physical model page reads those nodes. It does not add them.
 
 
 ---

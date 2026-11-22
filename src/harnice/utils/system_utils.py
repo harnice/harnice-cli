@@ -1,3 +1,4 @@
+import ast
 import os
 import csv
 import json
@@ -7,7 +8,7 @@ import shutil
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from harnice import build_sandbox, cli, fileio, state
-from harnice.lists import circuits_list, instances_list
+from harnice.lists import circuits_list, instances
 from harnice.project_types import device, system
 from harnice.utils import block_diagram_utils, library_utils, svg_utils
 
@@ -1721,10 +1722,10 @@ def block_diagram_harness_overlay_markup(
 
 def apply_block_diagram_trace_overlays(svg_text, style=None):
     """Replace channel and circuit traces in a block-diagram SVG string."""
-    instances = instances_list.read()
+    instance_rows = instances.read()
     channel_instances = []
     circuit_instances = []
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("item_type") == "harness-channel":
             channel_instances.append(instance)
         elif instance.get("item_type") == "circuit":
@@ -1846,7 +1847,7 @@ class HarnessDesignError(ValueError):
     ``err.harness_refdes`` is the harness that was checked. ``err.problems`` is a list of
     dicts, one per problem, each with a ``"kind"`` and a ``"message"``. The kinds are:
 
-    - ``"harness_has_no_conductors"``: the post harness instances list has no conductors
+    - ``"harness_has_no_conductors"``: the post harness instances file has no conductors
       for this harness (no design imported, or the list was not rebuilt).
     - ``"system_has_no_circuits"``: the system has no circuits on this harness.
     - ``"connector_has_no_harness_connector_name"``: a device connector on this harness
@@ -1877,14 +1878,14 @@ def verify_harness_conductors_against_circuits_list(harness_refdes, post_harness
     """
     Use this when a system build should stop if one imported harness design's conductors do not satisfy the circuits required by the parent system.
 
-    Checks one harness using only the post harness instances list, so it checks the same
+    Checks one harness using only the post harness instances file, so it checks the same
     data that later system outputs read. Rebuild that list first in the build
     instructions, because the automatic rebuild only runs after they finish. Read it
     once and pass the rows to each call, so the file is not re-read for every harness:
 
     ```python
-    post_harness_instances_list.rebuild()
-    post_harness_instances = fileio.read_tsv("post harness instances list")
+    post_harness_instances.rebuild()
+    post_harness_instances = fileio.read_tsv("post harness instances")
     for bom_row in fileio.read_tsv("bom"):
         if bom_row.get("harness") == "TRUE" and bom_row.get("design_exists") == "TRUE":
             system_utils.verify_harness_conductors_against_circuits_list(
@@ -1922,8 +1923,8 @@ def verify_harness_conductors_against_circuits_list(harness_refdes, post_harness
 
     **Args:**
     - `harness_refdes` (str): Reference designator of the harness to check, such as ``"TEST-2"``.
-    - `post_harness_instances` (list): Rows of the post harness instances list, as returned
-      by ``fileio.read_tsv("post harness instances list")``. They are not changed.
+    - `post_harness_instances` (list): Rows of the post harness instances file, as returned
+      by ``fileio.read_tsv("post harness instances")``. They are not changed.
 
     **Raises:**
     - `HarnessDesignError`: If anything is wrong. It is a ``ValueError``. Its message has
@@ -1961,9 +1962,9 @@ def verify_harness_conductors_against_circuits_list(harness_refdes, post_harness
                 {
                     "kind": "harness_has_no_conductors",
                     "message": (
-                        f"No conductors were found in the post-harness instances list for harness {mpn} in "
+                        f"No conductors were found in the post-harness instances file for harness {mpn} in "
                         f"position {harness_refdes}. Check that the design exists, contains circuits, and that "
-                        "post_harness_instances_list.rebuild() ran first."
+                        "post_harness_instances.rebuild() ran first."
                     ),
                 }
             ],
@@ -2105,13 +2106,13 @@ def verify_harness_conductors_against_circuits_list(harness_refdes, post_harness
         raise HarnessDesignError(harness_refdes, problems)
 
 
-def _import_bom_devices(update_instances_list=True):
+def _import_bom_devices(update_instances_file=True):
     """
-    Pull every BOM device, subsystem, or harness into ``instance_data`` and optionally the instances list.
+    Pull every BOM device, subsystem, or harness into ``instance_data`` and optionally the instances file.
 
     Devices with ``build.py`` are built via ``device.build()``.
     A harness is only pulled when its BOM row has ``design_exists`` set to ``TRUE``.
-    Otherwise it is added to the instances list from its BOM row alone, and any
+    Otherwise it is added to the instances file from its BOM row alone, and any
     ``instance_data/harness/{refdes}`` left from an earlier build is removed, so it is
     not checked against the circuits list.
     A subsystem import also copies that system's channel map to
@@ -2175,8 +2176,8 @@ def _import_bom_devices(update_instances_list=True):
         if is_harness and (row.get("design_exists") or "").strip().upper() != "TRUE":
             if os.path.isdir(destination_directory):
                 shutil.rmtree(destination_directory)
-            if update_instances_list:
-                instances_list.new_instance(
+            if update_instances_file:
+                instances.new_instance(
                     row.get("device_refdes"),
                     {
                         "mfg": row.get("MFG"),
@@ -2189,6 +2190,19 @@ def _import_bom_devices(update_instances_list=True):
                 )
             continue
 
+        # The BOM holds the configuration answers as JSON text. The instances
+        # file stores them as an object.
+        configuration = ""
+        configuration_text = (row.get("configuration") or "").strip()
+        if configuration_text:
+            try:
+                configuration = json.loads(configuration_text)
+            except json.JSONDecodeError as err:
+                raise ValueError(
+                    f"{row.get('device_refdes')}: the configuration column of the BOM "
+                    f"is not valid JSON ({err}): {configuration_text}"
+                ) from None
+
         library_utils.pull(
             {
                 "instance_name": row.get("device_refdes"),
@@ -2198,11 +2212,11 @@ def _import_bom_devices(update_instances_list=True):
                 "lib_repo": row.get("lib_repo"),
                 "lib_subpath": row.get("lib_subpath"),
                 "lib_rev_used_here": row.get("rev"),
-                "device_configuration": (row.get("configuration") or "").strip(),
+                "device_configuration": configuration,
             },
-            update_instances_list=update_instances_list,
+            update_instances_file=update_instances_file,
             destination_directory=destination_directory,
-            include_filenames=("instances.tsv",) if is_harness else None,
+            include_filenames=("instances.json",) if is_harness else None,
             replace_destination=is_harness,
         )
 
@@ -2292,9 +2306,9 @@ def _import_bom_devices(update_instances_list=True):
                 state.set_harness(saved_harness)
 
 
-def _write_device_3d_positions_to_instances_list():
+def _write_device_3d_positions_to_instances_file():
     """
-    Write each device's 3D position into the instances list.
+    Write each device's 3D position into the instances file.
 
     Writes ``3d_translate`` ``{x, y, z, alpha, beta, gamma}`` on every
     ``device`` instance that has a body. The pose is in the system frame:
@@ -2307,13 +2321,13 @@ def _write_device_3d_positions_to_instances_list():
     from harnice.utils import physical_assembly
 
     poses = physical_assembly.device_poses()
-    with instances_list._one_write():
-        for instance in instances_list.read():
+    with instances._one_write():
+        for instance in instances.read():
             if instance.get("item_type") != "device":
                 continue
             pose = poses.get(instance.get("instance_name"))
             if pose:
-                instances_list.modify(
+                instances.modify(
                     instance.get("instance_name"), {"3d_translate": pose}
                 )
 
@@ -2354,7 +2368,7 @@ def create_instances_from_circuits_list():
     connectors_list = list(fileio.read_tsv("system connector list"))
     circuits = circuits_list.read()
 
-    with instances_list._one_write():
+    with instances._one_write():
         for circuit in circuits:
             from_side_device = circuit.get("from_side_device_refdes") or ""
             from_side_ch = circuit.get("from_side_device_chname") or ""
@@ -2389,7 +2403,7 @@ def create_instances_from_circuits_list():
                     break
 
             # from device connector
-            instances_list.new_instance(
+            instances.new_instance(
                 f"{from_connector_key}.conn",
                 {
                     "harness": circuit.get("harness"),
@@ -2407,7 +2421,7 @@ def create_instances_from_circuits_list():
             )
 
             # from connector cavity
-            instances_list.new_instance(
+            instances.new_instance(
                 from_cavity,
                 {
                     "harness": circuit.get("harness"),
@@ -2447,7 +2461,7 @@ def create_instances_from_circuits_list():
                         break
 
                 # to device connector
-                instances_list.new_instance(
+                instances.new_instance(
                     f"{to_connector_key}.conn",
                     {
                         "harness": circuit.get("harness"),
@@ -2463,7 +2477,7 @@ def create_instances_from_circuits_list():
                 )
 
                 # to connector cavity
-                instances_list.new_instance(
+                instances.new_instance(
                     to_cavity,
                     {
                         "harness": circuit.get("harness"),
@@ -2519,14 +2533,14 @@ def create_instances_from_circuits_list():
                 circuit_instance["from_node_id"] = from_connector_key
 
             # add circuit
-            instances_list.new_instance(
+            instances.new_instance(
                 f"circuit-{circuit.get('circuit_id')}",
                 circuit_instance,
                 ignore_duplicates=True,
             )
 
             # --- add channel
-            instances_list.new_instance(
+            instances.new_instance(
                 f"channel-{circuit.get('from_side_device_refdes')}.{circuit.get('from_side_device_chname')}-"
                 f"{circuit.get('to_side_device_refdes')}.{circuit.get('to_side_device_chname')}",
                 {
@@ -2573,7 +2587,7 @@ def create_instances_from_circuits_list():
                     f"{circuit.get('from_side_device_refdes')}.{circuit.get('from_side_device_chname')}-"
                     f"{circuit.get('to_side_device_refdes')}.{circuit.get('to_side_device_chname')}"
                 )
-                instances_list.new_instance(
+                instances.new_instance(
                     f"{harness}-{harness_chain_index}:channel-{channel_suffix}",
                     {
                         "harness": harness,
@@ -2625,7 +2639,7 @@ def create_instances_from_circuits_list():
         # Post-process: Update all device connector instances with device-side and harness-side info
         for connector in connectors_list:
             try:
-                instances_list.modify(
+                instances.modify(
                     f"{connector.get('device_refdes')}.{connector.get('device_connector')}.conn",
                     {
                         "device_side_refdes": connector.get("device_refdes"),
@@ -2642,11 +2656,11 @@ def create_instances_from_circuits_list():
                 pass
 
     counts = {}
-    for instance in instances_list.read():
+    for instance in instances.read():
         item_type = instance.get("item_type")
         counts[item_type] = counts.get(item_type, 0) + 1
     print(
-        "Harnice: instances list now has "
+        "Harnice: instances file now has "
         f"{counts.get('circuit', 0)} circuits, "
         f"{counts.get('channel', 0)} channels, "
         f"{counts.get('harness-channel', 0)} harness channels, "
@@ -2665,13 +2679,13 @@ def import_harness_from_harnice_system(
     """
     Use this when a harness that comes from a system needs that system's instances for one harness refdes.
 
-    Import harness instances from a system revision's instances list for one harness.
+    Import harness instances from a system revision's instances file for one harness.
 
     Resolves the system revision folder from ``fileio.path("repository locations")`` as
     ``{local_path}/{system_lib_subpath}/{system_pn}/rev{system_rev}``,
-    then reads ``fileio.path("instances list")`` from that folder,
+    then reads ``fileio.path("instances")`` from that folder,
     sets ``state.harness`` to ``target_harness``, and copies every instance whose
-    ``harness`` column matches into the current harness instances list. Circuit
+    ``harness`` column matches into the current harness instances file. Circuit
     instances are imported as conductors (same fields,
     ``item_type`` set to ``conductor``). ``print_name``, ``print_name_at_end_a``,
     ``print_name_at_end_b``, and ``appearance`` are copied exactly from the circuit,
@@ -2685,7 +2699,7 @@ def import_harness_from_harnice_system(
     ``{harness_side_connector_id}.{cavity}``. Print names are set at creation:
     harness connectors use the connector group, cavities use ``cavity {id}``,
     and nodes use the instance name. Then seeds a node for each connector group
-    via ``instances_list.seed_connector_nodes()``.
+    via ``instances.seed_connector_nodes()``.
 
     **Args:**
     - `system_pn` (str): Part number of the system whose harness you are importing.
@@ -2696,7 +2710,7 @@ def import_harness_from_harnice_system(
     - `target_harness` (str): Harness reference designator to import.
 
     **Raises:**
-    - `FileNotFoundError`: If the system instances list file does not exist.
+    - `FileNotFoundError`: If the system instances file file does not exist.
     - `ValueError`: If required arguments are missing, if ``system_lib_repo`` is
       not in ``repository_locations.csv``, if no connectors/circuits exist for
       ``target_harness``, or if a mating connector on that harness is unnamed.
@@ -2722,26 +2736,28 @@ def import_harness_from_harnice_system(
         system_pn,
         fileio.revision_folder_name(rev_suffix),
     )
-    path_to_system_instances_list = os.path.join(
-        path_to_system_rev, "instances.tsv"
+    path_to_system_instances_file = os.path.join(
+        path_to_system_rev, "instances.json"
     )
-    if not os.path.isfile(path_to_system_instances_list):
-        raise FileNotFoundError(
-            f"System instances list not found: {path_to_system_instances_list}"
+    try:
+        system_instances_file_data = instances.read_file(
+            path_to_system_instances_file
         )
+    except FileNotFoundError:
+        raise FileNotFoundError(
+            f"System instances file not found: {path_to_system_instances_file}"
+        ) from None
+    instance_fields = (
+        list(system_instances_file_data[0]) if system_instances_file_data else []
+    )
 
     state.set_harness(target_harness)
-
-    with open(path_to_system_instances_list, newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        instance_fields = list(reader.fieldnames or [])
-        system_instances_list_data = list(reader)
 
     # Rows already tagged with this harness, and the subset import can copy
     # (connectors, cavities, circuits). Other item types are skipped later.
     matching = [
         row
-        for row in system_instances_list_data
+        for row in system_instances_file_data
         if (row.get("harness") or "").strip() == target_harness
     ]
     useful = [
@@ -2754,14 +2770,14 @@ def import_harness_from_harnice_system(
     # If those rows are missing, explain why before copying anything.
     if not useful:
         parts = []
-        if not system_instances_list_data:
+        if not system_instances_file_data:
             parts.append(
-                f"System instances list is empty ({path_to_system_instances_list}). "
+                f"System instances file is empty ({path_to_system_instances_file}). "
                 f"Build {system_pn}-{system_rev} first."
             )
         elif "harness" in instance_fields:
             present = []
-            for row in system_instances_list_data:
+            for row in system_instances_file_data:
                 value = (row.get("harness") or "").strip()
                 if value and value not in present:
                     present.append(value)
@@ -2829,7 +2845,7 @@ def import_harness_from_harnice_system(
             raise ValueError(" ".join(parts))
 
     unnamed_connectors = []
-    for instance in system_instances_list_data:
+    for instance in system_instances_file_data:
         if instance.get("harness") != target_harness:
             continue
         if instance.get("item_type") != "device_connector":
@@ -2846,7 +2862,7 @@ def import_harness_from_harnice_system(
             f"Name them on the system block diagram, then rebuild the system."
         )
 
-    for instance in system_instances_list_data:
+    for instance in system_instances_file_data:
 
         if instance.get("harness") != target_harness:
             continue
@@ -2858,7 +2874,7 @@ def import_harness_from_harnice_system(
             # find the harness-side connector name of the from and to ends of the circuit
             from_side_connector_name = ""
             to_side_connector_name = ""
-            for instance2 in system_instances_list_data:
+            for instance2 in system_instances_file_data:
                 if instance2.get("harness") != target_harness:
                     continue
                 if instance2.get("item_type") != "device_connector":
@@ -2882,7 +2898,7 @@ def import_harness_from_harnice_system(
                         "harness_side_connector_id"
                     )
 
-            instances_list.new_instance(
+            instances.new_instance(
                 f"conductor-{circuit_id}",
                 {
                     "harness": instance.get("harness"),
@@ -2943,7 +2959,7 @@ def import_harness_from_harnice_system(
         elif instance.get("item_type") == "device_connector":
             harness_side_connector_id = instance.get("harness_side_connector_id")
 
-            instances_list.new_instance(
+            instances.new_instance(
                 harness_side_connector_id,
                 {
                     "harness": instance.get("harness"),
@@ -2963,7 +2979,7 @@ def import_harness_from_harnice_system(
                     "harness_side_connector_id": harness_side_connector_id,
                 },
             )
-            instances_list.new_instance(
+            instances.new_instance(
                 f"{harness_side_connector_id}.node",
                 {
                     "harness": instance.get("harness"),
@@ -2977,7 +2993,7 @@ def import_harness_from_harnice_system(
         elif instance.get("item_type") == "device_connector_cavity":
             device_connector_group = instance.get("connector_group") or ""
             harness_side_connector_id = ""
-            for instance2 in system_instances_list_data:
+            for instance2 in system_instances_file_data:
                 if instance2.get("harness") != target_harness:
                     continue
                 if instance2.get("item_type") != "device_connector":
@@ -3005,7 +3021,7 @@ def import_harness_from_harnice_system(
             else:
                 cavity = instance_name.rsplit(".", 1)[-1]
 
-            instances_list.new_instance(
+            instances.new_instance(
                 f"{harness_side_connector_id}.{cavity}",
                 {
                     "harness": instance.get("harness"),
@@ -3020,9 +3036,9 @@ def import_harness_from_harnice_system(
         elif instance.get("item_type") == "harness-channel":
             continue
         else:
-            instances_list.new_instance(instance.get("instance_name"), instance)
+            instances.new_instance(instance.get("instance_name"), instance)
 
-    instances_list.seed_connector_nodes()
+    instances.seed_connector_nodes()
 
 
 def svg_element_visible_text(el):
@@ -3083,13 +3099,240 @@ def symbol_text_template(node):
 
 def eval_symbol_fstring(template, namespace):
     """
-    Evaluate ``template`` as a Python f-string in ``namespace``.
+    Evaluate ``template`` as a Python f-string in ``namespace``, without ``eval``.
+
+    Symbol text comes from library files, so it is never run as Python. The
+    f-string is parsed with ``ast.parse`` and only these parts are evaluated:
+
+    - text, numbers, ``True``, ``False``, ``None``, lists, tuples, and dicts
+    - names in ``namespace`` that hold plain data (text, numbers, booleans,
+      ``None``, and lists, tuples, and dicts of those); modules, functions,
+      and other objects are not reachable
+    - ``+ - * / // % **``, unary ``-`` / ``+`` / ``not``, comparisons,
+      ``and`` / ``or``, ``x if cond else y``, indexing, and slicing
+    - the functions in ``functions`` and the methods in ``methods`` below
+    - f-string conversions (``!r``, ``!s``) and format specs (``:.2f``)
+
+    Any other attribute, any name starting with ``_``, keyword arguments, and
+    comprehensions are refused. Results are capped so a template cannot hang
+    or fill memory.
 
     ``\\n`` in the text starts a new line, including inside an expression.
     ``\\\\n`` stays as the two characters ``\\n``. Text with no braces and no
-    ``\\n`` is returned unchanged. A failed expression is warned and left as
-    the template so the diagram shows what could not be evaluated.
+    ``\\n`` is returned unchanged. A refused or failed expression is warned and
+    left as the template so the diagram shows what could not be evaluated.
     """
+    max_length = 10_000  # longest text, list, tuple, or dict any step may produce
+    max_int_bits = 1_024
+    max_depth = 50
+    functions = {
+        "abs": abs,
+        "bool": bool,
+        "float": float,
+        "int": int,
+        "len": len,
+        "max": max,
+        "min": min,
+        "round": round,
+        "sorted": sorted,
+        "str": str,
+        "sum": sum,
+    }
+    methods = {
+        str: {
+            "capitalize", "endswith", "join", "lower", "lstrip", "replace",
+            "rstrip", "split", "startswith", "strip", "title", "upper",
+        },
+        dict: {"get", "items", "keys", "values"},
+        list: {"count", "index"},
+        tuple: {"count", "index"},
+    }
+    binary_ops = {
+        ast.Add: lambda a, b: a + b,
+        ast.Sub: lambda a, b: a - b,
+        ast.Mult: lambda a, b: a * b,
+        ast.Div: lambda a, b: a / b,
+        ast.FloorDiv: lambda a, b: a // b,
+        ast.Mod: lambda a, b: a % b,
+        ast.Pow: lambda a, b: a**b,
+    }
+    compare_ops = {
+        ast.Eq: lambda a, b: a == b,
+        ast.NotEq: lambda a, b: a != b,
+        ast.Lt: lambda a, b: a < b,
+        ast.LtE: lambda a, b: a <= b,
+        ast.Gt: lambda a, b: a > b,
+        ast.GtE: lambda a, b: a >= b,
+        ast.In: lambda a, b: a in b,
+        ast.NotIn: lambda a, b: a not in b,
+        ast.Is: lambda a, b: a is b,
+        ast.IsNot: lambda a, b: a is not b,
+    }
+
+    def is_data(value, depth=0):
+        if depth > max_depth:
+            return False
+        if value is None or type(value) in (str, int, float, bool):
+            return True
+        if type(value) in (list, tuple):
+            return all(is_data(item, depth + 1) for item in value)
+        if type(value) is dict:
+            return all(
+                is_data(key, depth + 1) and is_data(item, depth + 1)
+                for key, item in value.items()
+            )
+        return False
+
+    def capped(value):
+        if type(value) is int and value.bit_length() > max_int_bits:
+            raise ValueError(f"number is larger than {max_int_bits} bits")
+        if type(value) in (str, list, tuple, dict) and len(value) > max_length:
+            raise ValueError(f"result is longer than {max_length}")
+        return value
+
+    def size(value):
+        return len(value) if type(value) in (str, list, tuple, dict) else 1
+
+    def binary(node, left, right):
+        op = type(node.op)
+        if op not in binary_ops:
+            raise ValueError(f"operator {op.__name__} is not allowed")
+        if op is ast.Mod and type(left) is str:
+            raise ValueError("% formatting of text is not allowed; use a format spec")
+        if op is ast.Mult:
+            for seq, count in ((left, right), (right, left)):
+                if type(seq) in (str, list, tuple) and type(count) in (int, bool):
+                    if len(seq) * max(count, 0) > max_length:
+                        raise ValueError(f"result is longer than {max_length}")
+        if op is ast.Pow and type(left) is int and type(right) is int and right > 0:
+            if max(left.bit_length(), 1) * right > max_int_bits:
+                raise ValueError(f"number is larger than {max_int_bits} bits")
+        return binary_ops[op](left, right)
+
+    def call(node, depth):
+        if node.keywords:
+            raise ValueError("keyword arguments are not allowed")
+        args = []
+        for arg in node.args:
+            if isinstance(arg, ast.Starred):
+                raise ValueError("*arguments are not allowed")
+            args.append(evaluate(arg, depth + 1))
+        func = node.func
+        if isinstance(func, ast.Name):
+            if func.id not in functions:
+                raise ValueError(f"function {func.id!r} is not allowed")
+            if func.id == "round" and len(args) > 1 and abs(args[1]) > 100:
+                raise ValueError("round() digits must be between -100 and 100")
+            return functions[func.id](*args)
+        if isinstance(func, ast.Attribute):
+            owner = evaluate(func.value, depth + 1)
+            if func.attr not in methods.get(type(owner), ()):
+                raise ValueError(
+                    f"{type(owner).__name__}.{func.attr} is not allowed"
+                )
+            if func.attr == "join" and sum(size(item) for item in args[0]) + (
+                len(owner) * len(args[0])
+            ) > max_length:
+                raise ValueError(f"result is longer than {max_length}")
+            if func.attr == "replace" and len(args) >= 2:
+                old, new = str(args[0]), str(args[1])
+                hits = owner.count(old) if old else len(owner) + 1
+                if len(owner) + hits * len(new) > max_length:
+                    raise ValueError(f"result is longer than {max_length}")
+            return getattr(owner, func.attr)(*args)
+        raise ValueError("only plain function and method calls are allowed")
+
+    def formatted(node, depth):
+        value = evaluate(node.value, depth + 1)
+        if node.conversion == ord("r"):
+            value = repr(value)
+        elif node.conversion in (ord("s"), ord("a")):
+            value = str(value) if node.conversion == ord("s") else ascii(value)
+        spec = evaluate(node.format_spec, depth + 1) if node.format_spec else ""
+        if any(int(width) > max_length for width in re.findall(r"\d+", spec)):
+            raise ValueError(f"format width is larger than {max_length}")
+        return format(value, spec)
+
+    def evaluate(node, depth=0):
+        if depth > max_depth:
+            raise ValueError("expression is nested too deeply")
+        if isinstance(node, ast.Constant):
+            if not is_data(node.value):
+                raise ValueError(f"{type(node.value).__name__} values are not allowed")
+            return node.value
+        if isinstance(node, ast.JoinedStr):
+            return capped("".join(
+                part.value if isinstance(part, ast.Constant) else formatted(part, depth)
+                for part in node.values
+            ))
+        if isinstance(node, ast.Name):
+            if node.id.startswith("_") or node.id not in namespace:
+                raise NameError(f"name {node.id!r} is not defined")
+            value = namespace[node.id]
+            if not is_data(value):
+                raise ValueError(
+                    f"{node.id!r} is a {type(value).__name__}; symbol text can only "
+                    "read text, numbers, booleans, lists, and dicts"
+                )
+            return value
+        if isinstance(node, (ast.List, ast.Tuple)):
+            items = [evaluate(item, depth + 1) for item in node.elts]
+            return capped(items if isinstance(node, ast.List) else tuple(items))
+        if isinstance(node, ast.Dict):
+            if any(key is None for key in node.keys):
+                raise ValueError("**unpacking is not allowed")
+            return capped({
+                evaluate(key, depth + 1): evaluate(value, depth + 1)
+                for key, value in zip(node.keys, node.values)
+            })
+        if isinstance(node, ast.BinOp):
+            left = evaluate(node.left, depth + 1)
+            right = evaluate(node.right, depth + 1)
+            return capped(binary(node, left, right))
+        if isinstance(node, ast.UnaryOp):
+            operand = evaluate(node.operand, depth + 1)
+            if isinstance(node.op, ast.USub):
+                return -operand
+            if isinstance(node.op, ast.UAdd):
+                return +operand
+            if isinstance(node.op, ast.Not):
+                return not operand
+            raise ValueError(f"operator {type(node.op).__name__} is not allowed")
+        if isinstance(node, ast.BoolOp):
+            value = None
+            for item in node.values:
+                value = evaluate(item, depth + 1)
+                if isinstance(node.op, ast.And) and not value:
+                    return value
+                if isinstance(node.op, ast.Or) and value:
+                    return value
+            return value
+        if isinstance(node, ast.Compare):
+            left = evaluate(node.left, depth + 1)
+            for op, right_node in zip(node.ops, node.comparators):
+                right = evaluate(right_node, depth + 1)
+                if not compare_ops[type(op)](left, right):
+                    return False
+                left = right
+            return True
+        if isinstance(node, ast.IfExp):
+            if evaluate(node.test, depth + 1):
+                return evaluate(node.body, depth + 1)
+            return evaluate(node.orelse, depth + 1)
+        if isinstance(node, ast.Subscript):
+            owner = evaluate(node.value, depth + 1)
+            return owner[evaluate(node.slice, depth + 1)]
+        if isinstance(node, ast.Slice):
+            return slice(
+                *(evaluate(part, depth + 1) if part else None
+                  for part in (node.lower, node.upper, node.step))
+            )
+        if isinstance(node, ast.Call):
+            return capped(call(node, depth))
+        if isinstance(node, ast.Attribute):
+            raise ValueError(f"attribute {node.attr!r} is not allowed")
+        raise ValueError(f"{type(node).__name__} is not allowed")
+
     template = "" if template is None else str(template)
     if "\\" in template:
         out = []
@@ -3112,7 +3355,9 @@ def eval_symbol_fstring(template, namespace):
     if "{" not in template or "}" not in template:
         return template
     try:
-        value = eval("f" + repr(template), namespace)
+        if len(template) > max_length:
+            raise ValueError(f"symbol text is longer than {max_length}")
+        value = evaluate(ast.parse("f" + repr(template), mode="eval").body)
     except Exception as exc:
         cli.warn(
             f"symbol text f-string failed ({type(exc).__name__}: {exc}): {template!r}"

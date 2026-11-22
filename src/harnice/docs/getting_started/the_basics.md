@@ -33,7 +33,7 @@ Inside the build instructions file is where you can write your rules on how to b
 
 {% include-markdown "fragments/_device_default_build_instructions.md" %}
 
-# :octicons-table-16: Instances Lists, Signals Lists *(project as-designed)*
+# :octicons-table-16: Instances Files, Signals Lists *(project as-designed)*
 
 While having a concise set of rules is important to the definition of a project, it is not always sufficient as complete digital representation of the project. There's a difference between "as-intended" (build instructions) vs "as-designed". Harnice produces "as-designed" documentation for projects in various formats depending on the project type, but the following is a core Harnice design requirement:
 
@@ -45,15 +45,15 @@ Here are the "as-designed" filetypes of each designable project type:
 
 | Project type | As-designed source of truth |
 | ----------- | ------------------------------------ |
-| systems, harnesses | `instances list` |
+| systems, harnesses | `instances file` |
 | device | `signals list` |
 
 *(the other project types have more than one but I'm not sure how to defend why that's ok at time of writing)*
 
 More information about these:
 
-??? info "Instances Lists"
-    {% include-markdown "interacting_with_data/_instances_lists.md" %}
+??? info "Instances Files"
+    {% include-markdown "interacting_with_data/_instances_files.md" %}
 
 ??? info "Signals Lists"
     {% include-markdown "interacting_with_data/_signals_lists.md" %}

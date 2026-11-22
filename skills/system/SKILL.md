@@ -35,7 +35,7 @@ or `assembly.step`.
 
 ## Why the script exists
 
-The instances list is the source of truth for a harness or a system. It
+The instances file is the source of truth for a harness or a system. It
 records every piece of data about every item or idea in that project.
 Build instructions build that list up. When an artifact has to describe
 the project, the same script exports it from the list.
@@ -131,7 +131,7 @@ For this project, give the warning above even when I already said
 - It is an ordinary Python module, not a build script, so no Harnice
   names are bound in it. Import what it uses at the top, from the same
   modules a build script sees, for example
-  `from harnice.lists import instances_list`,
+  `from harnice.lists import instances`,
   `from harnice.project_types import chtype`, and `from harnice import cli`.
   Other `harnice` internals are blocked.
 - Start from the stock `def connector_chooser` (end of the stock
@@ -139,7 +139,7 @@ For this project, give the warning above even when I already said
   `def cable_chooser():`. Then apply what I said.
 - The whole file runs each time it is loaded. Keep module-level code to
   imports, `def`s, and data.
-- A rule reads the instances list. Do not write one system's refdes or
+- A rule reads the instances file. Do not write one system's refdes or
   harness name into a company rule unless I asked.
 - Open the file with a comment that it is the company's Harnice
   selection standard. Comment each rule with the decision I made.
@@ -200,7 +200,7 @@ other people and machines build with the same rules.
 
 ## Call these pages only
 
-- `instances_list` — `docs/interacting_with_data/_instances_lists.md`
+- `instances` — `docs/interacting_with_data/_instances_files.md`
 - `channel_map` — `docs/interacting_with_data/_channel_maps.md`
 - `passthrough_map` — `docs/interacting_with_data/_passthrough_maps.md`
 - `circuits_list` — `docs/interacting_with_data/_circuits_lists.md`
@@ -238,7 +238,7 @@ runs. One row per channel endpoint. Do not call `channel_map.new()` again.
    MPN.
 8. The stock BOM step: mark `device`, `harness`, and `system` instances
    with `bom_line_number` `True`, then
-   `instances_list.assign_bom_line_numbers()`. Do not mark circuits.
+   `instances.assign_bom_line_numbers()`. Do not mark circuits.
    Their MPN is a cable recommendation for the harness BOM.
 9. `subsystem_symbol`, then `bom_table_bottom_up` (from
    `"macros/drawing_artifacts"`), then `pdf_generator` (also from
@@ -248,7 +248,7 @@ runs. One row per channel endpoint. Do not call `channel_map.new()` again.
    `bom_table_bottom_up` takes `per_instance_disclosure`, a dict of
    `{refdes: {column header: value}}` built with a loop just before
    the call. The stock loop shows each device's `ip_address` answer
-   (`instances_list.configuration_value(instance, "ip_address")`).
+   (`instances.configuration_value(instance, "ip_address")`).
    - A value can be any instances-list column, a value read from a
      file in `instance_data/device/{refdes}/` (needs `import os`), or a
      number worked out in Python.

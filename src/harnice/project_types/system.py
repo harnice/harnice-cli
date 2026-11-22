@@ -4,9 +4,9 @@ import xml.etree.ElementTree as ET
 from harnice import fileio, state
 from harnice import build_sandbox
 from harnice.lists import (
-    post_harness_instances_list,
+    post_harness_instances,
     circuits_list,
-    instances_list,
+    instances,
     library_history,
     channel_map,
     signals_list,
@@ -40,12 +40,12 @@ passthrough_highest_requirement = 0
 def file_structure():
     return {
         "build.py": "build instructions",
-        "instances.tsv": "instances list",
+        "instances.json": "instances",
         "blockdiagram.svg": "block diagram",
         "signals.tsv": "icd",
         "physical.json": "physical assembly",
         "assembly.step": "assembly",
-        # Mating-connector nodes are written here by the system build.
+        # Device nodes are written here by the system build.
         "available_network.json": "available network",
         # Reference STEP files dropped in from the file browser. The physical
         # view shows one of them at a time.
@@ -54,7 +54,7 @@ def file_structure():
         "lists": {
             "bom.tsv": "bom",
             "circuits.tsv": "circuits list",
-            "instances_w_hrns.tsv": "post harness instances list",
+            "instances_w_hrns.json": "post harness instances",
             "connectors.tsv": "system connector list",
             "mapped.tsv": "mapped channels set",
             "libhist.tsv": "library history",
@@ -214,19 +214,19 @@ def build():
         )
 
     library_history.new()
-    instances_list.new()
+    instances.new()
 
     # data-update-refdes is the name to apply. Move the instance folder and
     # physical.json keys onto it, and rewrite the diagram id, before pull.
     system_utils.apply_staged_instance_renames()
 
     # export bom and pull device/harness library files into instance_data
-    # and the instances list (circuit-derived instances come later via
+    # and the instances file (circuit-derived instances come later via
     # create_instances_from_circuits_list)
     system_utils.export_bom_from_block_diagram()
-    system_utils._import_bom_devices(update_instances_list=True)
+    system_utils._import_bom_devices(update_instances_file=True)
     # each device row gets its 3d_translate from the physical view
-    system_utils._write_device_3d_positions_to_instances_list()
+    system_utils._write_device_3d_positions_to_instances_file()
     system_utils.make_connector_list()
     channel_map.new()
 
@@ -238,8 +238,8 @@ def build():
     try:
         build_sandbox.run_path(fileio.path("build instructions"))
 
-        # rebuild the post-harness instances list from all the linked-in harnesses
-        post_harness_instances_list.rebuild()
+        # rebuild the post-harness instances file from all the linked-in harnesses
+        post_harness_instances.rebuild()
 
         # compile the external ICD from external interface flag
         generate_icd()
@@ -329,7 +329,7 @@ def build():
         # Instance folders are final at this point. Rewrite the assembly so a
         # device that no longer has instance data is not left in assembly.step.
         physical_assembly.sync_assembly()
-        physical_assembly.sync_mating_connector_nodes()
+        physical_assembly.sync_device_nodes()
     except Exception:
         pdf_drawings_utils.watermark_existing_pdfs_incomplete_rebuild()
         raise

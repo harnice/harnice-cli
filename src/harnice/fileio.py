@@ -1,3 +1,4 @@
+import ast
 import os
 import os.path
 import datetime
@@ -540,7 +541,7 @@ def missing_file_key_message(target_value):
 
 def path(target_value, structure_dict=None, base_directory=None):
     """
-    Use this when a build needs the path of a file in the revision that is open, looked up by its file key (for example "instances list" or "revision history").
+    Use this when a build needs the path of a file in the revision that is open, looked up by its file key (for example "instances" or "revision history").
 
     Return the full path to a file identified by its file key.
 
@@ -1060,17 +1061,32 @@ def read_tsv(filepath, delimiter="\t"):
 
     If **filepath** is an existing file path, that file is read. If not, **filepath** is
     treated as a file key and `fileio.path(filepath)` is used to resolve the path
-    (e.g. `"instances list"` or `"signals list"`).
+    (e.g. `"instances"` or `"signals list"`).
 
     **Args:**
 
-    - **filepath** — Path to a TSV file, or a file key (e.g. `"instances list"`).
+    - **filepath** — Path to a TSV file, or a file key (e.g. `"instances"`).
     - **delimiter** — Column delimiter; default `"\\t"`.
 
     **Returns:** List of dicts, one per data row, with keys from the header row (`list`).
 
+    The instances file and post harness instances file are JSON files
+    (``instances.json``, ``instances_w_hrns.json``). For those, the rows come from
+    `instances.read_file`.
+
     **Raises:** `FileNotFoundError` if the path does not exist or the resolved path does not exist.
     """
+    if not str(filepath).endswith(".json") and not os.path.isfile(filepath):
+        try:
+            resolved = path(filepath)
+        except TypeError:
+            resolved = ""  # not a file key; the code below raises as before
+        if resolved.endswith(".json"):
+            filepath = resolved
+    if str(filepath).endswith(".json"):
+        from harnice.lists import instances
+
+        return instances.read_file(filepath)
     try:
         with open(filepath, newline="", encoding="utf-8") as f:
             return list(csv.DictReader(f, delimiter=delimiter))
@@ -1083,6 +1099,38 @@ def read_tsv(filepath, delimiter="\t"):
             raise FileNotFoundError(
                 f"Expected csv or tsv file with delimiter '{delimiter}' at path or key {filepath}"
             )
+
+
+def parse_jsonish(raw, expected=dict):
+    """
+    Use this when a build has one list-file cell that should hold a dict or list, such as an ``attributes_json`` or ``appearance`` value.
+
+    Return the dict or list ``raw`` holds, or ``None``.
+
+    ``raw`` that is already a value of type ``expected`` is returned as it is
+    (the instances file stores dicts and lists directly). Text is read as JSON
+    first, then as a Python literal such as ``{'x': 1.0}``, which some TSV
+    cells still hold. Blank, unreadable or wrong-type values return ``None``,
+    so callers write ``fileio.parse_jsonish(raw) or {}``.
+
+    **Args:**
+    - `raw`: The cell value.
+    - `expected` (type or tuple of types): ``dict`` (default), ``list``, or ``(dict, list)``.
+    """
+    if isinstance(raw, expected):
+        return raw
+    text = "" if raw is None else str(raw).strip()
+    if not text:
+        return None
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        # TSV cells written with str() hold Python literals, such as "{'x': 1.0}".
+        try:
+            parsed = ast.literal_eval(text)
+        except (ValueError, SyntaxError):
+            return None
+    return parsed if isinstance(parsed, expected) else None
 
 
 def drawnby():

@@ -128,7 +128,7 @@
         segment, a cable on the segment has no usable OD, or an assigned
         conductor has no ``od`` / gauge.
 
-??? info "`cable_utils.conductor_gauge(conductor, instances=None)`"
+??? info "`cable_utils.conductor_gauge(conductor, instance_rows=None)`"
 
     Use this when a harness build needs the wire gauge of a conductor, such as to choose a terminal.
     

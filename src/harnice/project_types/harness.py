@@ -2,7 +2,7 @@ import json
 import os
 from harnice import fileio, cli, state
 from harnice import build_sandbox
-from harnice.lists import instances_list, library_history, rev_history
+from harnice.lists import instances, library_history, rev_history
 from harnice.utils import build_utils
 
 # Persisted in harnice_console_state.json (repo root); most recent first
@@ -190,7 +190,7 @@ def file_structure():
             "cable.svg": "cable overlay",
         },
         "build.py": "build instructions",
-        "instances.tsv": "instances list",
+        "instances.json": "instances",
         "libhist.tsv": "library history",
         "instance_data": {},
     }
@@ -304,11 +304,11 @@ def build():
         set_up_build_instructions_with_cli()
 
     # ======================================================================
-    # 2. Init library + instances list
+    # 2. Init library + instances file
     # ======================================================================
     library_history.new()
-    instances_list.new()
-    instances_list.new_instance(
+    instances.new()
+    instances.new_instance(
         "origin",
         {
             "instance_name": "origin",

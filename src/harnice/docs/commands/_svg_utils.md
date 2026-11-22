@@ -342,7 +342,7 @@
         path_to_symbol = #...
         library_utils.pull(
             symbol,
-            update_instances_list=False,
+            update_instances_file=False,
             destination_directory=path_to_symbol,
         )
     

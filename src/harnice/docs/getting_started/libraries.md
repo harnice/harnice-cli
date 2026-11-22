@@ -75,7 +75,7 @@ Parts are imported from libraries using `library_utils.pull()` in your build ins
 2. Determines which revision to use (specified or latest available)
 3. Copies the library revision to `lib` (read-only reference)
 4. Copies editable files to the instance directory (only if not already present)
-5. Updates the instances list with library metadata
+5. Updates the instances file with library metadata
 6. Records the import in library history
 
 ### Basic Import Example
@@ -133,11 +133,11 @@ library_utils.pull({
 
 ### Batch importing in build instructions
 
-A common pattern is to import all parts of certain types from your instances list:
+A common pattern is to import all parts of certain types from your instances file:
 
 ```python
-# Import all connectors and backshells from the instances list
-for instance in instances_list.read():
+# Import all connectors and backshells from the instances file
+for instance in instances.read():
     if instance.get("item_type") in ["connector", "backshell"]:
         if instance.get("lib_repo"):  # Only import if library info exists
             library_utils.pull(instance)

@@ -34,7 +34,7 @@ including a catalog of devices, follows `skills/part-family/SKILL.md`.
 
 ## Why the script exists
 
-The instances list is the source of truth for a harness or a system. It
+The instances file is the source of truth for a harness or a system. It
 records every piece of data about every item or idea in that project.
 Build instructions build that list up. When an artifact has to describe
 the project, the same script exports it from the list.
@@ -119,7 +119,7 @@ placeholder the user named, such as `connector_group` or `node_id`.
 
 ## Call these pages only
 
-- `instances_list` — `docs/interacting_with_data/_instances_lists.md`
+- `instances` — `docs/interacting_with_data/_instances_files.md`
 - `available_network` — `docs/interacting_with_data/_available_network.md`
 - `chosen_network` — `docs/interacting_with_data/_chosen_network.md`
 - `bundle_network_utils` — `docs/commands/_bundle_network_utils.md`
@@ -131,7 +131,7 @@ placeholder the user named, such as `connector_group` or `node_id`.
 - `library_history` — `docs/interacting_with_data/_library_history.md`
 - `note_utils` — `docs/commands/_note_utils.md`
 - `system_utils.import_harness_from_harnice_system` only — `docs/commands/_system_utils.md`
-- `post_harness_instances_list` — `docs/interacting_with_data/_post_harness_instances_lists.md`
+- `post_harness_instances` — `docs/interacting_with_data/_post_harness_instances_files.md`
 - `fileio`, `state`, and `cli` — `docs/commands/_manipulating_files.md`
 - Shipped macros except `subsystem_symbol` — `docs/project_types/_macro.md`
 
@@ -151,10 +151,10 @@ value into `modify` or `new_instance`; the file stores the text form.
 `attribute_of` parses a cell that starts with `[` or `{` into a list or
 dict. A blank cell and a missing key both come back as `""`.
 
-### Instances list
+### Instances file
 
-`fileio.path("instances list")` is `instances.tsv` in the revision.
-The columns are on `interacting_with_data/_instances_lists.md`.
+`fileio.path("instances")` is `instances.json` in the revision.
+The columns are on `interacting_with_data/_instances_files.md`.
 
 A part that belongs on the BOM has `bom_line_number` set to the string
 `"True"`. `assign_bom_line_numbers` replaces that cell. The same MPN
@@ -368,7 +368,7 @@ are on that same page.
 
 `fileio.path("library history")` is `libhist.tsv`. One row per pull:
 `instance_name`, `mpn`, `item_type`, `lib_repo`, `lib_subpath`, and the
-same `lib_*` metadata columns as the instances list, plus
+same `lib_*` metadata columns as the instances file, plus
 `project_editable_lib_modified`. `run_macro` refuses an `artifact_id`
 already in this file unless `rerun=True`.
 
@@ -436,7 +436,7 @@ system. A harness that does not come from a system does not need it.
 1. Import the harness, then write the revision description.
 2. Call the parent system's choosers. Harness-local part rules go here,
    before the pull.
-3. `instances_list.raise_error_on_unassigned_connectors()`, then
+3. `instances.raise_error_on_unassigned_connectors()`, then
    `library_utils.pull` each `harness_connector` and `backshell`.
 4. Load the available network, require every connector node, pick one
    chosen network, apply the layout moves, `chosen_network.save`, then
@@ -468,7 +468,7 @@ then the parent part number, library repo, subpath, and revision, in
 that order. Call `connector_chooser`, then `m85049_chooser`.
 
 A local rule that replaces a part sets `mpn`, `lib_repo`, and
-`lib_subpath` with `instances_list.modify` before `library_utils.pull`.
+`lib_subpath` with `instances.modify` before `library_utils.pull`.
 `pull` copies that library revision into this harness. A backshell the
 local rule creates is an instance in that connector group,
 `item_type` `"backshell"`, parented to the group's node. The connector
@@ -476,7 +476,7 @@ then parents to that backshell on output CSYS `"connector"`.
 `clock_backshell` finds the backshell by the group. It does not create
 the instance.
 
-`instances_list.raise_error_on_unassigned_connectors()` runs after the
+`instances.raise_error_on_unassigned_connectors()` runs after the
 part numbers are set and before the pull. Pull every instance whose
 `item_type` is `harness_connector` or `backshell`.
 
@@ -493,15 +493,15 @@ The stock script does this:
 - `available_network.load()` reads `available.json` with everything in it.
 - `available_network.keep_only_gui` drops every node and segment whose
    source of truth is not `"gui"`. Loops over
-   `physical_assembly.list_mating_connectors(rev_history.info())` and
+   `physical_assembly.list_device_nodes(rev_history.info())` and
    `physical_assembly.list_segments(rev_history.info())` add them again,
    fresh from the source system, tagged with its context id. Skip one in
    a loop to leave it out. `available_network.save` writes the file.
 - `chosen = copy.deepcopy(available)`: the chosen network starts as all
    of the available network.
-- `bundle_network_utils.adopt_mating_connector_nodes(chosen,
+- `bundle_network_utils.adopt_device_nodes(chosen,
    replace_existing=False)` renames the node named after each harness
-   connector's device mating connector,
+   connector's device node,
    `<device_side_refdes>.<device_side_connector_id>`, to
    `<connector_group>.node`, whatever its source of truth, and turns it
    180° about its Z axis to face the device.
@@ -614,7 +614,7 @@ whose `item_type` is `"segment"`, passed that instance's name.
 ## BOM, notes, and drawings
 
 Set `bom_line_number` to `True` on each `harness_connector`, `cable`,
-and `backshell`, then `instances_list.assign_bom_line_numbers()`.
+and `backshell`, then `instances.assign_bom_line_numbers()`.
 
 `note_utils.make_rev_history_notes` runs for the revision-history row
 whose rev is this revision. `note_utils.get_lib_build_notes` returns
@@ -643,7 +643,7 @@ note's affected instances include the part. Parse note rows with
 `note_utils.parse_note_instance` before that test. The last argument
 of each flagnote maker is the output CSYS name on that part
 (`flagnote-1`, `flagnote-2`, …). The maker returns a dict for the
-formboard list. It does not write `instances.tsv`. `make_bom_flagnote`
+formboard list. It does not write `instances.json`. `make_bom_flagnote`
 returns `None` for a part whose attributes set `"exclude_from_bom": true`
 (such as `flying leads`), so only append it when it isn't `None`.
 
@@ -682,16 +682,16 @@ need:
 - `trace_layout_visualizer`, artifact `cable_layout-1`,
   `trace_item_types=["cable"]`, scale A
 - `circuit_visualizer`, artifact `circuitviz-1`,
-  `input_instances=instances_list.read()`
+  `input_instances=instances.read()`
 - `revision_history_table`, artifact `revhistory-1`
 - `build_notes_table`, artifact `build_notes_table-1`, and the
   instances whose `item_type` is `"note"` and `note_type` is
   `"build_note"`
 - `wirelist_exporter`, artifact `wirelist-1`,
-  `input_instances=instances_list.read()`
+  `input_instances=instances.read()`
 - `harness_step_builder`, artifact `harness-step-1`,
   `chosen_network=bundle_network`,
-  `input_instances=instances_list.read()`
+  `input_instances=instances.read()`
 - `pdf_generator`, artifact `pdf_drawing-1`
 
 `page_setup` is a dict in this script, not a file. The stock drawing

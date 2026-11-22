@@ -1,7 +1,8 @@
-import ast
 import copy
 import math
 import re
+
+from harnice import fileio
 
 
 def _point3(value):
@@ -9,23 +10,6 @@ def _point3(value):
     while len(coords) < 3:
         coords.append(0.0)
     return (float(coords[0]), float(coords[1]), float(coords[2]))
-
-
-def _as_dict(value):
-    if value in ("", None):
-        return {}
-    if isinstance(value, dict):
-        return value
-    if isinstance(value, str):
-        text = value.strip()
-        if not text:
-            return {}
-        try:
-            parsed = ast.literal_eval(text)
-        except (ValueError, SyntaxError):
-            return {}
-        return parsed if isinstance(parsed, dict) else {}
-    return {}
 
 
 def _float_or_0(value):
@@ -148,15 +132,9 @@ def _csys_child_rotation_3d(child):
 def _csys_chain(lookup_instance, instances):
     """Walk from ``lookup_instance`` to origin. Returns origin-first chain."""
     for instance in instances:
-        raw_children = instance.get("csys_children")
-        try:
-            if isinstance(raw_children, str) and raw_children:
-                csys_children = ast.literal_eval(raw_children)
-            else:
-                csys_children = raw_children or {}
-        except Exception:
-            csys_children = {}
-        instance["csys_children"] = csys_children
+        instance["csys_children"] = (
+            fileio.parse_jsonish(instance.get("csys_children")) or {}
+        )
 
     chain = []
     current = lookup_instance
@@ -197,7 +175,7 @@ def _csys_chain(lookup_instance, instances):
                 break
         else:
             raise ValueError(
-                f"Instance '{parent_csys_instance_name}' not found in instances list"
+                f"Instance '{parent_csys_instance_name}' not found in instances file"
             )
 
         current = parent_csys_instance
@@ -328,7 +306,7 @@ def calculate_location_3d(lookup_instance, instances):
 
     Raises:
         ValueError: If parent coordinate system information is missing or invalid, or
-            if parent instances cannot be found in the instances list.
+            if parent instances cannot be found in the instances file.
     """
     def translate_2d(instance):
         def float_or_none(value):
@@ -339,7 +317,7 @@ def calculate_location_3d(lookup_instance, instances):
             except (TypeError, ValueError):
                 return None
 
-        td = _as_dict(instance.get("2d_translate"))
+        td = fileio.parse_jsonish(instance.get("2d_translate")) or {}
         if td:
             return (
                 float_or_none(td.get("x")),
@@ -353,7 +331,7 @@ def calculate_location_3d(lookup_instance, instances):
         )
 
     def translate_of(instance):
-        td = _as_dict(instance.get("3d_translate"))
+        td = fileio.parse_jsonish(instance.get("3d_translate")) or {}
         if td:
             return (
                 _float_or_0(td.get("x")),
@@ -424,16 +402,16 @@ def _identity_csys():
 
 
 def _csys_children_of(instance):
-    from harnice.lists import instances_list
+    from harnice.lists import instances
 
     if not isinstance(instance, dict):
         return {}
     raw = instance.get("csys_children")
     if not raw:
-        raw = instances_list.attribute_of(
+        raw = instances.attribute_of(
             instance.get("instance_name"), "csys_children"
         )
-    return _as_dict(raw)
+    return fileio.parse_jsonish(raw) or {}
 
 
 def _lookup_csys_child(instance, csys_name):
@@ -458,15 +436,15 @@ def _instance_named(instances, name):
 
 
 def _scope_instances(instance):
-    from harnice.lists import instances_list
+    from harnice.lists import instances
 
-    instances = instances_list.read()
+    instance_rows = instances.read()
     if isinstance(instance, dict):
-        return instances, instance.get("connector_group")
-    for row in instances:
+        return instance_rows, instance.get("connector_group")
+    for row in instance_rows:
         if row.get("instance_name") == instance:
-            return instances, row.get("connector_group")
-    return instances, instance
+            return instance_rows, row.get("connector_group")
+    return instance_rows, instance
 
 
 def _owner_of_csys(instances, connector_group, csys_name):
@@ -493,7 +471,7 @@ def _owner_of_csys(instances, connector_group, csys_name):
 
 def _instance_translate_csys(instance):
     """Instance ``3d_translate`` only. Blank stays identity (do not use 2D)."""
-    td = _as_dict((instance or {}).get("3d_translate"))
+    td = fileio.parse_jsonish((instance or {}).get("3d_translate")) or {}
     if not td:
         return _identity_csys()
     return {
@@ -1028,7 +1006,7 @@ def spin(instance_name, angle, about="x"):
     - `ValueError`: If the name is blank, the instance is missing, or the
         angle is not a finite number.
     """
-    from harnice.lists import instances_list
+    from harnice.lists import instances
 
     if instance_name in ("", None):
         raise ValueError("instance_name is required but blank")
@@ -1041,15 +1019,15 @@ def spin(instance_name, angle, about="x"):
         raise ValueError("spin angle must be finite")
     theta = _norm_angle_deg(theta)
 
-    row = _instance_named(instances_list.read(), instance_name)
+    row = _instance_named(instances.read(), instance_name)
     if row is None:
         raise ValueError(f"Instance '{instance_name}' not found")
-    translate = dict(_as_dict(row.get("3d_translate")))
+    translate = dict(fileio.parse_jsonish(row.get("3d_translate")) or {})
     translate[_SPIN_KEY[about_name]] = theta
     for key in ("x", "y", "z", "alpha", "beta", "gamma"):
         if translate.get(key) in ("", None):
             translate[key] = 0.0
-    instances_list.modify(instance_name, {"3d_translate": translate})
+    instances.modify(instance_name, {"3d_translate": translate})
     return theta
 
 
@@ -1087,19 +1065,19 @@ def clock_backshell(
     **Raises:**
     - `ValueError`: If the group, connector, backshell, or hop cannot be found.
     """
-    from harnice.lists import instances_list
+    from harnice.lists import instances
     from harnice.utils import note_utils
 
     if connector_group in ("", None):
         raise ValueError("connector_group is required but blank")
 
-    connector = instances_list.instance_in_connector_group_with_item_type(
+    connector = instances.instance_in_connector_group_with_item_type(
         connector_group, "harness_connector"
     )
-    backshell = instances_list.instance_in_connector_group_with_item_type(
+    backshell = instances.instance_in_connector_group_with_item_type(
         connector_group, "backshell"
     )
-    node = instances_list.instance_in_connector_group_with_item_type(
+    node = instances.instance_in_connector_group_with_item_type(
         connector_group, "node"
     )
     if not connector:
@@ -1196,24 +1174,24 @@ def rename_node(input_network, new_id, existing_id=None, coordinates=[]):
     return network
 
 
-def adopt_mating_connector_nodes(
-    input_network, flip=True, instances=None, replace_existing=True
+def adopt_device_nodes(
+    input_network, flip=True, instance_rows=None, replace_existing=True
 ):
     """
-    Use this when a harness build's available network has a node at each device mating connector its harness connectors plug into, such as the nodes a system build writes from its physical model.
+    Use this when a harness build's available network has a node at each device node its harness connectors plug into, such as the nodes a system build writes from its physical model.
 
-    Turns the node at each device mating connector into the node of the harness connector that plugs into it.
+    Turns the network node that mates with each device node into the node of the harness connector that plugs into it.
 
-    In the physical model, a device has mating connectors. A system build
-    writes one available-network node at each placed mating connector, named
-    ``<device_refdes>.<mating_connector_id>``. For each ``harness_connector``
+    In the physical model, a device has nodes. A system build writes one
+    available-network node at each placed device node, named
+    ``<device_refdes>.<node_id>``. For each ``harness_connector``
     instance, the node named
     ``<device_side_refdes>.<device_side_connector_id>`` is renamed to
-    ``<connector_group>.node``. A node at a point shared by several mating
-    connectors (``{A.J1+B.J2}``) is matched by any of them. Location and
+    ``<connector_group>.node``. A node at a point shared by several device
+    nodes (``{A.J1+B.J2}``) is matched by any of them. Location and
     segments stay where they are.
 
-    A mating connector's +X points out of the device face. A harness connector's
+    A device node's +X points out of the device face. A harness connector's
     +X points from its cable side toward its mating face, into the device.
     With ``flip``, the node is turned 180° about its Z axis so a later
     ``move_node`` by ``output_offset(connector, "3d-mate")`` moves the node
@@ -1223,33 +1201,33 @@ def adopt_mating_connector_nodes(
 
     - **input_network** — Network dict. A copy is returned; the input is not modified.
     - **flip** — Turn each adopted node 180° about its own Z axis. Optional; defaults to ``True``.
-    - **instances** — Instance rows to read. Optional; defaults to ``instances_list.read()``.
-    - **replace_existing** — What to do when ``<connector_group>.node`` is already a different node. ``True`` (the default): the mating connector wins, with a warning; segment ends on that node move to the mating connector's location, and that node is dropped. ``False``: rename anyway and leave both nodes, so ``raise_on_duplicate_node_ids`` reports the clash.
+    - **instances** — Instance rows to read. Optional; defaults to ``instances.read()``.
+    - **replace_existing** — What to do when ``<connector_group>.node`` is already a different node. ``True`` (the default): the device node wins, with a warning; segment ends on that node move to the device node's location, and that node is dropped. ``False``: rename anyway and leave both nodes, so ``raise_on_duplicate_node_ids`` reports the clash.
 
     ## Returns
 
     A deep copy of ``input_network`` with the adopted nodes renamed and turned.
 
-    A connector with no node at its mating connector is skipped.
+    A connector with no network node at its device node is skipped.
     """
     from harnice import cli
 
-    if instances is None:
-        from harnice.lists import instances_list
+    if instance_rows is None:
+        from harnice.lists import instances
 
-        instances = instances_list.read()
+        instance_rows = instances.read()
 
     network = copy.deepcopy(input_network)
     network["nodes"] = network.get("nodes") or []
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("item_type") != "harness_connector":
             continue
         device_refdes = instance.get("device_side_refdes")
-        connector_id = instance.get("device_side_connector_id")
+        device_node_id = instance.get("device_side_connector_id")
         group = instance.get("connector_group")
-        if not device_refdes or not connector_id or not group:
+        if not device_refdes or not device_node_id or not group:
             continue
-        mate_id = f"{device_refdes}.{connector_id}"
+        mate_id = f"{device_refdes}.{device_node_id}"
         connector_node_id = f"{group}.node"
 
         target = next(
@@ -1257,7 +1235,7 @@ def adopt_mating_connector_nodes(
         )
         if target is None:
             target = next(
-                (n for n in network["nodes"] if mate_id in _connector_ids(n)), None
+                (n for n in network["nodes"] if mate_id in _mated_device_node_ids(n)), None
             )
         if target is None:
             continue
@@ -1265,8 +1243,8 @@ def adopt_mating_connector_nodes(
         if replace_existing and target_id != connector_node_id and any(
             n.get("node_id") == connector_node_id for n in network["nodes"]
         ):
-            # The mating connector wins. Segment ends on the old node move to
-            # the mating connector, and the old node is dropped.
+            # The device node wins. Segment ends on the old node move to
+            # the device node, and the old node is dropped.
             cli.warn(
                 f"Available network has both {target_id} and {connector_node_id}; "
                 f"{connector_node_id} was replaced by {target_id}"
@@ -1291,7 +1269,7 @@ def adopt_mating_connector_nodes(
 
 def connect_required_nodes(input_network, required_node_ids, rng=None):
     """
-    Use this when a harness build needs every required node in the chosen network, connected, after the available network and any adopted mating connector nodes are in.
+    Use this when a harness build needs every required node in the chosen network, connected, after the available network and any adopted device nodes are in.
 
     Adds geometry for required nodes the network does not route to yet.
 
@@ -1581,8 +1559,8 @@ def reroute_segment(input_network, existing_endpoint_node_name, new_endpoint_nod
     return network
 
 
-def _connector_ids(node):
-    """Connector ids a mating-connector node stands for, in stored order."""
+def _mated_device_node_ids(node):
+    """Device node ids this network node mates with, in stored order."""
     mates = node.get("mates")
     if isinstance(mates, list) and mates:
         ids = []
@@ -1600,12 +1578,12 @@ def _connector_ids(node):
     return []
 
 
-def _is_mate_node(node):
-    return bool(_connector_ids(node))
+def _has_mates(node):
+    return bool(_mated_device_node_ids(node))
 
 
-def _coalesce_coincident_mate_nodes(nodes, near):
-    """One node per point shared by mating connectors. Other nodes stay put."""
+def _coalesce_coincident_device_nodes(nodes, near):
+    """One node per point shared by nodes that have mates. Other nodes stay put."""
 
     def _node_id_key(text):
         return [
@@ -1622,7 +1600,7 @@ def _coalesce_coincident_mate_nodes(nodes, near):
     kept = []
     clusters = []
     for node in nodes:
-        if not _is_mate_node(node):
+        if not _has_mates(node):
             kept.append(node)
             continue
         location = tuple(node["location"])
@@ -1633,8 +1611,8 @@ def _coalesce_coincident_mate_nodes(nodes, near):
         else:
             clusters.append((location, [node]))
     for _location, group in clusters:
-        # A mating connector node alone at its point stays as it is, so a
-        # name given by adopt_mating_connector_nodes and its source of truth
+        # A node with mates alone at its point stays as it is, so a
+        # name given by adopt_device_nodes and its source of truth
         # are kept.
         if len(group) == 1:
             kept.append(group[0])
@@ -1642,21 +1620,21 @@ def _coalesce_coincident_mate_nodes(nodes, near):
 
         ids = []
         for node in group:
-            for connector_id in _connector_ids(node):
-                if connector_id not in ids:
-                    ids.append(connector_id)
+            for device_node_id in _mated_device_node_ids(node):
+                if device_node_id not in ids:
+                    ids.append(device_node_id)
         ordered = sorted(ids, key=_node_id_key)
         lead_id = ordered[0]
         lead = group[0]
         for node in group:
-            if lead_id in _connector_ids(node):
+            if lead_id in _mated_device_node_ids(node):
                 lead = node
                 break
-        # A node that adopt_mating_connector_nodes renamed keeps that name
+        # A node that adopt_device_nodes renamed keeps that name
         # for the merged node.
         node_id = _combined_node_id(ordered)
         for node in group:
-            if node.get("node_id") not in _connector_ids(node):
+            if node.get("node_id") not in _mated_device_node_ids(node):
                 node_id = node["node_id"]
                 break
 
@@ -1690,17 +1668,17 @@ def end_all_segments_in_nodes(input_network, proximity_threshold=1e-6):
 
     - Verifies that each line or spline ends at the location of a node.
     - If two nodes share the same location and the same name, deletes one of them.
-    - Mating-connector nodes that share a location become one node. Its id is
-      ``{nodea+nodeb}``, with the connector ids in order, unless one of them
-      was renamed by ``adopt_mating_connector_nodes``: then it keeps that
-      name. A mating-connector node alone at its location is left as it is. A fasten record is
-      not consulted: only the locations matter. A node is a mating-connector
-      node when it carries ``mate`` or ``mates``.
+    - Nodes with mates that share a location become one node. Its id is
+      ``{nodea+nodeb}``, with the device node ids in order, unless one of them
+      was renamed by ``adopt_device_nodes``: then it keeps that
+      name. A node with mates alone at its location is left as it is. A fasten record is
+      not consulted: only the locations matter. A node has mates when it
+      carries ``mate`` or ``mates``.
     - If a segment endpoint has no matching node, creates one named `f"N{segment_id}A"` or `f"N{segment_id}B"` depending on which end is unmatched.
 
     ## Errors
 
-    - **Duplicate node:** raises `ValueError` if two nodes share the same location and they are not both mating-connector nodes.
+    - **Duplicate node:** raises `ValueError` if two nodes share the same location, unless both have mates.
     - **Duplicate segment:** raises `ValueError` if two segments share the same pair of endpoints.
 
     ## Args
@@ -1732,7 +1710,7 @@ def end_all_segments_in_nodes(input_network, proximity_threshold=1e-6):
             for n in deduplicated
         ):
             deduplicated.append(node)
-    output_network["nodes"] = _coalesce_coincident_mate_nodes(deduplicated, _near)
+    output_network["nodes"] = _coalesce_coincident_device_nodes(deduplicated, _near)
     nodes = output_network["nodes"]
 
     # Step 2: raise if two distinct nodes share a location
@@ -1784,8 +1762,8 @@ def raise_on_duplicate_node_ids(input_network):
 
     Raise ``ValueError`` when two nodes share a ``node_id``. The message
     names each duplicate and describes every copy: its ``source_of_truth``,
-    and, for a mating connector node that
-    ``adopt_mating_connector_nodes`` renamed, the name it has in the
+    and, for a node that
+    ``adopt_device_nodes`` renamed, the name it has in the
     available network. That tells you which copy to rename or delete there.
 
     ## Args
@@ -1794,16 +1772,16 @@ def raise_on_duplicate_node_ids(input_network):
     """
     from harnice.lists.available_network import source_of_truth
 
-    # Describe each node: its source of truth, plus the mating connector it
-    # was renamed from when its name no longer matches that connector.
+    # Describe each node: its source of truth, plus the device node it
+    # was renamed from when its name no longer matches that device node.
     copies_by_id = {}
     for node in input_network.get("nodes") or []:
         node_id = node.get("node_id")
         description = f"source of truth {source_of_truth(node)}"
-        connector_ids = _connector_ids(node)
-        if connector_ids and node_id not in connector_ids:
+        device_node_ids = _mated_device_node_ids(node)
+        if device_node_ids and node_id not in device_node_ids:
             description = (
-                f"renamed from mating connector {'+'.join(connector_ids)}, "
+                f"renamed from device node {'+'.join(device_node_ids)}, "
                 + description
             )
         copies_by_id.setdefault(node_id, []).append(description)
@@ -1823,10 +1801,10 @@ def raise_on_duplicate_node_ids(input_network):
         raise ValueError(
             "Two or more nodes in the chosen network have the same name:\n"
             + "\n".join(lines)
-            + "\nA node renamed from a mating connector is the harness "
+            + "\nA node renamed from a device node is the harness "
             "connector plugged into that device. Delete or rename the other "
             "copy in the available network (with any segment that only "
-            "served it), or skip that mating connector in the build."
+            "served it), or skip that device node in the build."
         )
 
 

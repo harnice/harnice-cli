@@ -43,11 +43,10 @@
 
     Use this when a harness build needs note_affected_instances on a note row as a Python list.
     
-    Return a full copy of `instance`, but with note_affected_instances
-    parsed into a real Python list (or left alone if blank).
+    Return a full copy of `instance`, with note_affected_instances as a list.
     
     **Args:**
-    - `instance`: Note instance dict. ``note_affected_instances`` is parsed with ``ast.literal_eval`` when it is a non-blank string. A blank or malformed value becomes an empty list. Other fields are copied unchanged.
+    - `instance`: Note instance dict. ``note_affected_instances`` is copied when it is a list; anything else becomes an empty list. Other fields are copied unchanged.
 
 ??? info "`note_utils.assign_buildnote_numbers()`"
 
@@ -55,7 +54,7 @@
     
     Assigns sequential numbers to build note instances.
     
-    Iterates through all note instances in the instances list and assigns sequential
+    Iterates through all note instances in the instances file and assigns sequential
     numbers to build notes. Each build note gets a unique number and that number is
     set as both the `note_number` and `print_name` fields.
 
@@ -63,23 +62,19 @@
 
     Use this when a harness build needs the build notes a library part stored on one instance.
     
-    Returns list of build_notes for this instance from the TSV row.
-    Safely parses with ast.literal_eval.
-    Always returns a Python list.
+    Returns a copy of the instance's ``lib_build_notes`` list.
     
     **Args:**
-    - `instance`: Instance dict whose ``lib_build_notes`` cell is a Python literal list. Blank or malformed values return an empty list.
+    - `instance`: Instance dict. A ``lib_build_notes`` value that is not a list returns an empty list.
 
 ??? info "`note_utils.get_lib_tools(instance)`"
 
     Use this when a harness build needs the tools a library part stored on one instance.
     
-    Returns list of tools for this instance from the TSV row.
-    Safely parses with ast.literal_eval.
-    Always returns a Python list.
+    Returns a copy of the instance's ``lib_tools`` list.
     
     **Args:**
-    - `instance`: Instance dict whose ``lib_tools`` cell is a Python literal list. Blank or malformed values return an empty list.
+    - `instance`: Instance dict. A ``lib_tools`` value that is not a list returns an empty list.
 
 ??? info "`note_utils.make_bom_flagnote(affected_instance, output_csys_name)`"
 
@@ -97,7 +92,7 @@
         flagnote should be positioned.
     
     **Returns:**
-    - `dict` or `None`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances list. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``. ``None`` when the part's library attributes set ``"exclude_from_bom": true`` (such as ``flying leads``): it has no BOM line, so it gets no BOM bubble.
+    - `dict` or `None`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``. ``None`` when the part's library attributes set ``"exclude_from_bom": true`` (such as ``flying leads``): it has no BOM line, so it gets no BOM bubble.
 
 ??? info "`note_utils.make_buildnote_flagnote(note_instance, affected_instance, output_csys_name)`"
 
@@ -116,7 +111,7 @@
         flagnote should be positioned.
     
     **Returns:**
-    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances list. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
+    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
 
 ??? info "`note_utils.make_part_name_flagnote(affected_instance, output_csys_name)`"
 
@@ -135,7 +130,7 @@
         flagnote should be positioned.
     
     **Returns:**
-    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances list. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
+    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
 
 ??? info "`note_utils.make_rev_change_flagnote(note_instance, affected_instance, output_csys_name)`"
 
@@ -154,7 +149,7 @@
         flagnote should be positioned.
     
     **Returns:**
-    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances list. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
+    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
 
 ??? info "`note_utils.make_rev_history_notes(rev)`"
 

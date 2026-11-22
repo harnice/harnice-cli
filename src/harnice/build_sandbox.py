@@ -33,10 +33,10 @@ _FALLBACK_LISTS = (
     "chosen_network",
     "circuits_list",
     "flattened_network",
-    "instances_list",
+    "instances",
     "library_history",
     "passthrough_map",
-    "post_harness_instances_list",
+    "post_harness_instances",
     "rev_history",
     "signals_list",
 )

@@ -79,14 +79,14 @@ passthrough_map.new()
 # shortest remaining path; writes chain_of_connectors / chain_of_harnesses
 passthrough_map.resolve()
 
-print("Building circuits and adding them to the instances list...")
+print("Building circuits and adding them to the instances file...")
 
 # expand every mapped patch (and its passthrough path) into conductor circuits.
 # multi-ch junction rows become from_channel.signal -> mcj.signal (first type's signals)
 circuits_list.new()
 
 # ===========================================================================
-#        SEED THE INSTANCES LIST FROM CIRCUITS THAT EXIST SO FAR
+#        SEED THE INSTANCES FILE FROM CIRCUITS THAT EXIST SO FAR
 # ===========================================================================
 system_utils.create_instances_from_circuits_list()
 
@@ -103,12 +103,12 @@ system_utils.find_connector_with_no_circuit(connector_list, circuits)
 # check that each imported harness design has the system's connectors and
 # carries every circuit the system requires of it. The post harness instances
 # list is normally rebuilt after this script, so rebuild it here first.
-post_harness_instances_list.rebuild()
-post_harness_instances = fileio.read_tsv("post harness instances list")
+post_harness_instances.rebuild()
+post_harness_rows = fileio.read_tsv("post harness instances")
 for bom_row in fileio.read_tsv("bom"):
     if bom_row.get("harness") == "TRUE" and bom_row.get("design_exists") == "TRUE":
         system_utils.verify_harness_conductors_against_circuits_list(
-            bom_row["device_refdes"], post_harness_instances
+            bom_row["device_refdes"], post_harness_rows
         )
 
 # A mismatch stops the build with system_utils.HarnessDesignError. To accept
@@ -168,8 +168,8 @@ circuit_signal_colors = {
     },
 }
 
-# apply the above appearances in the instances list as a simple base-color.
-for instance in instances_list.read():
+# apply the above appearances in the instances file as a simple base-color.
+for instance in instances.read():
     color = None
     channel_type = instance.get("this_channel_from_channel_type")
     if instance.get("item_type") == "circuit":
@@ -183,7 +183,7 @@ for instance in instances_list.read():
                 color = mapped_color
                 break
     if color:
-        instances_list.modify(
+        instances.modify(
             instance.get("instance_name"),
             {"appearance": {"base_color": color}},
         )
@@ -203,7 +203,7 @@ for instance in instances_list.read():
 #     "parallelstripe": ["white"],
 #     "twisted": "RH",
 # }
-# instances_list.modify(
+# instances.modify(
 #     instance.get("instance_name"),
 #     {"appearance": circuit_signal_colors[(1, "https://github.com/harnice/harnice-general-library")]["pos"]},
 # )
@@ -214,7 +214,7 @@ for instance in instances_list.read():
 # Write rules at the system level based on system metrics to suggest information that is later consumed by
 # downstream harness projects about what cables to apply onto what conductors.
 
-# this_channel_from_channel_type -> library cable fields for instances_list.modify
+# this_channel_from_channel_type -> library cable fields for instances.modify
 circuit_cable_mpns = {
     (1, "https://github.com/harnice/harnice-general-library"): {
         "mpn": "M27500-22SB2T23",
@@ -235,10 +235,10 @@ circuit_cable_identifiers = {
     "chassis": "drain_wire",
 }
 
-# modify the instances list per the above
+# modify the instances file per the above
 cable_counter = 1
 channel_to_cable = {}  # keep every channel inside its own sequentially-counted cable
-for instance in instances_list.read():
+for instance in instances.read():
     if instance.get("item_type") != "circuit":
         continue
 
@@ -248,7 +248,7 @@ for instance in instances_list.read():
         if channel_group not in channel_to_cable:
             channel_to_cable[channel_group] = f"cable-{cable_counter}"
             cable_counter += 1
-        instances_list.modify(
+        instances.modify(
             instance.get("instance_name"),
             {
                 **circuit_cable_mpns[channel_type],
@@ -265,10 +265,10 @@ for instance in instances_list.read():
 # ===========================================================================
 # Placed devices, harnesses, and subsystems go on the system BOM. Circuits also
 # carry an MPN (the recommended cable above) but belong to the harness BOMs.
-for instance in instances_list.read():
+for instance in instances.read():
     if instance.get("item_type") in ["device", "harness", "system"] and instance.get("mpn"):
-        instances_list.modify(instance.get("instance_name"), {"bom_line_number": True})
-instances_list.assign_bom_line_numbers()
+        instances.modify(instance.get("instance_name"), {"bom_line_number": True})
+instances.assign_bom_line_numbers()
 
 
 # ===========================================================================
@@ -361,9 +361,9 @@ if generate_outputs:
     # Bill of materials. Each BOM line gets a total row. An instance listed
     # in bom_disclosure also gets its own row under it, with one column per key.
     bom_disclosure = {}
-    for instance in instances_list.read():
+    for instance in instances.read():
         bom_disclosure[instance.get("instance_name")] = {
-            "IP address": instances_list.configuration_value(instance, "ip_address"),
+            "IP address": instances.configuration_value(instance, "ip_address"),
         }
     build_utils.run_macro(
         "bom_table_bottom_up",
@@ -454,7 +454,7 @@ def connector_chooser():
         # },
     }
 
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("item_type") != "harness_connector":
             continue
 
@@ -464,7 +464,7 @@ def connector_chooser():
             instance.get("device_side_connector_mpn")
         )
         if mate:
-            instances_list.modify(
+            instances.modify(
                 instance_name=instance_name,
                 instance_data=mate,
             )
@@ -472,7 +472,7 @@ def connector_chooser():
 
         mate = connector_by_instance_name.get(instance_name)
         if mate:
-            instances_list.modify(
+            instances.modify(
                 instance_name=instance_name,
                 instance_data=mate,
             )
@@ -480,7 +480,7 @@ def connector_chooser():
 
         # per-position rules (state.harness is the child's system position name):
         # if state.harness == "H01" and instance_name == "P1":
-        #     instances_list.modify(
+        #     instances.modify(
         #         instance_name,
         #         {
         #             "mpn": "NC3FXX",
@@ -501,7 +501,7 @@ def connector_chooser():
             f"connector_chooser could not find a solution for {instance_name}; "
             "using EXAMPLE_CONNECTOR"
         )
-        instances_list.modify(
+        instances.modify(
             instance_name=instance_name,
             instance_data={
                 "mpn": "EXAMPLE_CONNECTOR",

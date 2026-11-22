@@ -72,7 +72,7 @@
     Use this when a build should drop instance_data folders for refdes that are no longer in the project.
     
     Deletes each ``instance_data/<item_type>/<refdes>`` directory whose refdes
-    is not an ``instance_name`` in the instances list or the library history.
+    is not an ``instance_name`` in the instances file or the library history.
     When a row records an ``item_type``, only the folder under that type is
     kept. Nested ``instance_data`` inside a kept instance (a device's macros,
     a library snapshot under ``lib``) is left alone; that project cleans its

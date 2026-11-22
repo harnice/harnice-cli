@@ -3,21 +3,21 @@
 Each device that still has ``instance_data/device/{refdes}/body.step`` is one
 solid in the system's ``assembly.step``. A device whose instance folder is
 gone is not a solid, and the STEP file is rewritten so it cannot keep that
-model. A fasten that names a missing device, or a mate connector that is
+model. A fasten that names a missing device, or a node that is
 gone, stays in ``physical.json``. It is not solved. The pose of each device
-the fasten names is kept. When that refdes and mate connector are both back,
+the fasten names is kept. When that refdes and node are both back,
 the next sync solves the fasten and the moving device takes that pose.
 Poses and fasten mates live in ``physical.json``, which is the file the
 console edits.
 
-A pose is inches and ZYX Euler degrees, the same frame as a device mate
+A pose is inches and ZYX Euler degrees, the same frame as a device node
 connector and a harness 3D node: ``R = Rx(alpha) · Ry(beta) · Rz(gamma)``.
 
-A fasten mate locks all six degrees of freedom of device ``b``. Its mate
-connector is placed on device ``a``'s with no offset: the two connector
+A fasten mate locks all six degrees of freedom of device ``b``. Its node
+is placed on device ``a``'s with no offset: the two node
 frames coincide, origin and orientation. ``flip`` is still a full lock. It
 turns that target 180° about the connector's Z axis, so the two X axes
-point opposite ways and the parts sit face to face. A mating connector's +X
+point opposite ways and the parts sit face to face. A device node's +X
 points out of its device face. There is no residual
 translation or rotation, and no degree of freedom is left free. An offset
 along a mate, or a mate that unlocks a degree of freedom, is not part of
@@ -96,7 +96,7 @@ def normalize_assembly(data):
         device = str(value.get("device") or "").strip()
         mate = str(value.get("mate") or "").strip()
         if not device or not mate:
-            raise ValueError(f"{label} needs a device and a mate connector")
+            raise ValueError(f"{label} needs a device and a node")
         if not _safe_refdes(device):
             raise ValueError(f"{label} device is not a refdes")
         return {"device": device, "mate": mate}
@@ -183,43 +183,43 @@ def discover(root=None):
             continue
         step_path = os.path.join(folder, "body.step")
         has_body = os.path.isfile(step_path)
-        mates = []
-        mates_error = ""
+        nodes = []
+        nodes_error = ""
         if has_body:
             try:
                 body = physical_body.load_body(os.path.join(folder, "attributes.json"))
             except ValueError as exc:
-                mates_error = str(exc)
+                nodes_error = str(exc)
             else:
                 if body is not None:
-                    mates = body["mate_connectors"]
+                    nodes = body["nodes"]
         found.append({
             "refdes": name,
             "has_body": has_body,
             "step_path": step_path if has_body else "",
-            "mates": mates,
-            "mates_error": mates_error,
+            "nodes": nodes,
+            "nodes_error": nodes_error,
         })
     return found
 
 
-def _mate_index(discovered):
+def _node_index(discovered):
     index = {}
     for device in discovered:
-        if not device["has_body"] or device.get("mates_error"):
+        if not device["has_body"] or device.get("nodes_error"):
             continue
-        index[device["refdes"]] = {mate["id"]: mate for mate in device["mates"]}
+        index[device["refdes"]] = {node["id"]: node for node in device["nodes"]}
     return index
 
 
 def mate_solve_error(mate, discovered):
     """Why this fasten cannot be solved yet, or ``""`` when it can.
 
-    A missing device or mate connector does not delete the fasten. The record
+    A missing device or node does not delete the fasten. The record
     stays, and this is the flag the console shows until both ends exist again.
     """
     by_name = {device["refdes"]: device for device in discovered}
-    index = _mate_index(discovered)
+    index = _node_index(discovered)
     problems = []
     absent = []
     nobody = []
@@ -230,7 +230,7 @@ def mate_solve_error(mate, discovered):
             absent.append(side["device"])
         elif not device.get("has_body"):
             nobody.append(side["device"])
-        elif device.get("mates_error"):
+        elif device.get("nodes_error"):
             unread.append(side["device"])
     if len(absent) == 1:
         problems.append(f"could not solve, device {absent[0]} not found")
@@ -239,13 +239,13 @@ def mate_solve_error(mate, discovered):
     for name in nobody:
         problems.append(f"could not solve, device {name} has no body")
     for name in unread:
-        problems.append(f"could not solve, mate connectors of device {name} could not be read")
+        problems.append(f"could not solve, nodes of device {name} could not be read")
     for side in (mate["a"], mate["b"]):
-        connectors = index.get(side["device"])
-        if connectors is None:
+        nodes = index.get(side["device"])
+        if nodes is None:
             continue
-        if side["mate"] not in connectors:
-            problems.append(f"mate connector {side['mate']} of device {side['device']} not found")
+        if side["mate"] not in nodes:
+            problems.append(f"node {side['mate']} of device {side['device']} not found")
     return "; ".join(problems)
 
 
@@ -261,7 +261,7 @@ def _devices_named_by(mates):
 def sanitize_mates(mates, discovered, strict=False, fixed=()):
     """Keep fastens that are well formed. ``strict`` raises instead of dropping.
 
-    A fasten whose device or mate connector is missing is kept. It is not a
+    A fasten whose device or node is missing is kept. It is not a
     reason to drop the record or to reject a save. A cycle, a second fasten
     on the same moving device, a duplicate, or a grounded moving device is
     still dropped, or raised when ``strict`` is set.
@@ -326,14 +326,14 @@ def place_new_devices(placements, refdes_list):
     return placed
 
 
-def frame_of(pose, mate, flip=False):
-    """Mate connector frame in the system, as ``(rotation, origin)``."""
+def frame_of(pose, node, flip=False):
+    """Device node frame in the system, as ``(rotation, origin)``."""
     device_r = _zyx_rotation_matrix(pose["alpha"], pose["beta"], pose["gamma"])
-    mate_r = _zyx_rotation_matrix(mate["alpha"], mate["beta"], mate["gamma"])
-    rotation = _matmul3(device_r, mate_r)
+    node_r = _zyx_rotation_matrix(node["alpha"], node["beta"], node["gamma"])
+    rotation = _matmul3(device_r, node_r)
     if flip:
         rotation = _matmul3(rotation, _zyx_rotation_matrix(0.0, 0.0, 180.0))
-    offset = _rotate3(device_r, tuple(mate["location"]))
+    offset = _rotate3(device_r, tuple(node["location"]))
     origin = (
         pose["x"] + offset[0],
         pose["y"] + offset[1],
@@ -342,16 +342,16 @@ def frame_of(pose, mate, flip=False):
     return rotation, origin
 
 
-def solve_moving_pose(fixed_pose, fixed_mate, moving_mate, flip=False):
-    """Pose of the moving device that puts its mate connector on the fixed one."""
-    target_r, target_t = frame_of(fixed_pose, fixed_mate, flip=False)
+def solve_moving_pose(fixed_pose, fixed_node, moving_node, flip=False):
+    """Pose of the moving device that puts its node on the fixed one."""
+    target_r, target_t = frame_of(fixed_pose, fixed_node, flip=False)
     if flip:
         target_r = _matmul3(target_r, _zyx_rotation_matrix(0.0, 0.0, 180.0))
     moving_r = _zyx_rotation_matrix(
-        moving_mate["alpha"], moving_mate["beta"], moving_mate["gamma"]
+        moving_node["alpha"], moving_node["beta"], moving_node["gamma"]
     )
     device_r = _matmul3(target_r, [[moving_r[row][col] for row in range(3)] for col in range(3)])
-    offset = _rotate3(device_r, tuple(moving_mate["location"]))
+    offset = _rotate3(device_r, tuple(moving_node["location"]))
     alpha, beta, gamma = _euler_zyx_from_matrix(device_r)
     return _round_pose({
         "x": target_t[0] - offset[0],
@@ -385,12 +385,12 @@ def _ordered_mates(mates):
 def apply_mates(placements, mates, discovered):
     """Replace each moving device's pose with the six-degree lock.
 
-    The stored pose of a moving device is discarded. Its connector frame
-    becomes the holding connector's frame, with no offset. ``flip`` turns
+    The stored pose of a moving device is discarded. Its node frame
+    becomes the holding node's frame, with no offset. ``flip`` turns
     the target 180° about Z and still leaves nothing free. A fasten that
     cannot be solved yet is left alone, and the stored pose stays.
     """
-    index = _mate_index(discovered)
+    index = _node_index(discovered)
     result = {name: _round_pose(placements[name]) for name in placements}
     for mate in _ordered_mates(mates):
         if mate_solve_error(mate, discovered):
@@ -549,39 +549,39 @@ def system_available_network_path():
     return fileio.path("available network")
 
 
-def mating_connector_nodes(discovered, placements):
-    """Available-network nodes for mating connectors at their solved locations.
+def device_nodes(discovered, placements):
+    """Available-network nodes for device nodes at their solved locations.
 
-    Connectors that share a point become one node, ``{nodea+nodeb}``. A fasten
-    record is not read here: only the world location of each connector is.
+    Device nodes that share a point become one node, ``{nodea+nodeb}``. A fasten
+    record is not read here: only the world location of each device node is.
     """
-    from harnice.utils.bundle_network_utils import _coalesce_coincident_mate_nodes
+    from harnice.utils.bundle_network_utils import _coalesce_coincident_device_nodes
 
     raw = []
     for device in discovered:
-        if not device.get("has_body") or device.get("mates_error"):
+        if not device.get("has_body") or device.get("nodes_error"):
             continue
         pose = placements.get(device["refdes"])
         if not pose:
             continue
-        for mate in device.get("mates") or []:
-            if not mate.get("id") or not mate.get("location"):
+        for node in device.get("nodes") or []:
+            if not node.get("id") or not node.get("location"):
                 continue
-            rotation, origin = frame_of(pose, mate)
+            rotation, origin = frame_of(pose, node)
             alpha, beta, gamma = _euler_zyx_from_matrix(rotation)
             raw.append({
-                "node_id": f"{device['refdes']}.{mate['id']}",
+                "node_id": f"{device['refdes']}.{node['id']}",
                 "location": [round(float(origin[index]), 3) for index in range(3)],
                 "alpha": round(float(alpha), 3),
                 "beta": round(float(beta), 3),
                 "gamma": round(float(gamma), 3),
-                "mate": {"device": device["refdes"], "mate": mate["id"]},
+                "mate": {"device": device["refdes"], "mate": node["id"]},
             })
 
     def near(a, b):
         return all(abs(x - y) <= 0.001 for x, y in zip(a, b))
 
-    return _coalesce_coincident_mate_nodes(raw, near)
+    return _coalesce_coincident_device_nodes(raw, near)
 
 
 
@@ -592,17 +592,17 @@ def _source_folder(source):
         return source_system_revision_folder(source)
     return source or None
 
-def list_mating_connectors(source):
+def list_device_nodes(source):
     """
-    Use this when a harness build needs one available-network node per mating connector in its source system's physical model.
+    Use this when a harness build needs one available-network node per device node in its source system's physical model.
 
     ``source`` is this harness's ``rev_history.info()``, whose ``source_*``
     fields name the system, or that system's revision folder. Every fasten
     mate is solved first,
     the same way the physical model page places devices. Each node is named
-    ``<device_refdes>.<mating_connector_id>``, sits at that mating
-    connector's location and orientation, and carries a ``mate`` tag.
-    Mating connectors that share a point become one node, ``{a+b}``.
+    ``<device_refdes>.<node_id>``, sits at that device node's location
+    and orientation, and carries a ``mate`` tag.
+    Device nodes that share a point become one node, ``{a+b}``.
 
     **Returns:**
     - ``list``: Node dicts. Empty when there is no source system or it has
@@ -621,7 +621,7 @@ def list_mating_connectors(source):
     model = load_assembly(os.path.join(revision, "physical.json"))
     placements = locked_placements(discovered, model)
     return tag_source_of_truth(
-        mating_connector_nodes(discovered, placements), SOURCE_SYSTEM_CONTEXT
+        device_nodes(discovered, placements), SOURCE_SYSTEM_CONTEXT
     )
 
 
@@ -634,7 +634,7 @@ def list_segments(source):
     segments drawn on the
     system's physical model page in Route mode (the system's
     ``available_network.json``), in the same frame as
-    ``list_mating_connectors``.
+    ``list_device_nodes``.
 
     **Returns:**
     - ``list``: Segment dicts, as stored. Empty when there is no source
@@ -713,20 +713,20 @@ def source_system_revision_folder(rev_history_row=None):
     return str(folder)
 
 
-def sync_mating_connector_nodes():
-    """Write mating-connector nodes into the open system's available network.
+def sync_device_nodes():
+    """Write device nodes into the open system's available network.
 
     A system build calls this. Nodes placed by hand, and every segment, stay.
     """
     from harnice import fileio
-    from harnice.utils.bundle_network_utils import _is_mate_node
+    from harnice.utils.bundle_network_utils import _has_mates
 
     path = system_available_network_path()
     discovered = discover()
     placements = locked_placements(
         discovered, load_assembly(fileio.path("physical assembly"))
     )
-    generated = mating_connector_nodes(discovered, placements)
+    generated = device_nodes(discovered, placements)
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8") as handle:
             network = json.load(handle)
@@ -738,7 +738,7 @@ def sync_mating_connector_nodes():
         network = {}
     kept = [
         node for node in (network.get("nodes") or [])
-        if isinstance(node, dict) and not _is_mate_node(node)
+        if isinstance(node, dict) and not _has_mates(node)
     ]
     network["nodes"] = kept + generated
     network.setdefault("segments", [])
@@ -788,8 +788,8 @@ def _public(discovered, model, step_path, step_error=""):
         item = {
             "refdes": device["refdes"],
             "has_body": device["has_body"],
-            "mates": device["mates"],
-            "mates_error": device["mates_error"],
+            "nodes": device["nodes"],
+            "nodes_error": device["nodes_error"],
             "fixed": device["refdes"] in fixed,
             "mpn": part.get("mpn") or "",
             "lib_repo": part.get("lib_repo") or "",
@@ -933,7 +933,7 @@ def sync_assembly():
     """Rewrite ``assembly.step`` when the instance-data bodies no longer match.
 
     A device is a solid only while ``instance_data/device/{refdes}/body.step``
-    exists. A fasten that names a missing device or mate connector stays in
+    exists. A fasten that names a missing device or node stays in
     ``physical.json``, with the pose of each device it names. The STEP file
     is rewritten when that set, or a body file, no longer matches the file on
     disk, so a deleted instance cannot leave its model behind.
@@ -1005,15 +1005,15 @@ def save_model(data):
 
 
 def context_markers(revision):
-    """Face images and mate connectors of one system's physical model.
+    """Face images and device nodes of one system's physical model.
 
     ``revision`` is that system's revision folder. Placements are inches, with
-    every fasten mate solved, so a mated device is shown on its connector
+    every fasten mate solved, so a mated device is shown on its node
     rather than at a stale stored pose. Bounds are the body solid in the
     device frame, in inches, so a harness can draw the pictures and
-    connectors on the source physical model context. ``faces`` is the
+    nodes on the source physical model context. ``faces`` is the
     rectangle each picture covers, in that same frame. A body that cannot be
-    measured still contributes its connectors; ``bounds`` and ``faces`` are
+    measured still contributes its nodes; ``bounds`` and ``faces`` are
     then None.
     """
 
@@ -1077,17 +1077,17 @@ def context_markers(revision):
         placement = model["placements"].get(refdes)
         if not placement:
             continue
-        mates = []
-        for mate in device.get("mates") or []:
-            location = mate.get("location")
+        nodes = []
+        for node in device.get("nodes") or []:
+            location = node.get("location")
             if not isinstance(location, (list, tuple)) or len(location) != 3:
                 continue
-            mates.append({
-                "id": mate["id"],
+            nodes.append({
+                "id": node["id"],
                 "location": [float(item) for item in location],
-                "alpha": float(mate.get("alpha") or 0),
-                "beta": float(mate.get("beta") or 0),
-                "gamma": float(mate.get("gamma") or 0),
+                "alpha": float(node.get("alpha") or 0),
+                "beta": float(node.get("beta") or 0),
+                "gamma": float(node.get("gamma") or 0),
             })
         bounds, faces = _body_bounds_inches(device["step_path"])
         devices.append({
@@ -1096,7 +1096,7 @@ def context_markers(revision):
             "images": _face_images(device["step_path"]),
             "bounds": bounds,
             "faces": faces,
-            "mates": mates,
+            "nodes": nodes,
         })
     return {"devices": devices}
 

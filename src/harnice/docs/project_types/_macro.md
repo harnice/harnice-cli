@@ -6,7 +6,7 @@
 
 A **macro** is a revision-controlled library item: a small project that runs inside a larger one.
 
-It is Python, and it can do anything Python can do — read your instances list, write a drawing, pull other library parts, even call another macro. That is not what makes it a macro. What makes it a macro is that each call is a **full instance** of that library item:
+It is Python, and it can do anything Python can do — read your instances file, write a drawing, pull other library parts, even call another macro. That is not what makes it a macro. What makes it a macro is that each call is a **full instance** of that library item:
 
 - The script lives in a library under its own manufacturer part number (MPN), with a `{mpn}-revision_history.tsv` and `revN` folders, the same way a connector or titleblock does.
 - `build_utils.run_macro()` **pulls** a specific revision of that MPN into your current project, then executes it.
@@ -35,7 +35,7 @@ Three ways to run extra Python during a build look similar and are not the same:
 | Library history | Not recorded as an import | Not recorded as an import | One library-history row per `artifact_id` |
 | Multiple slightly different runs | You write a loop or pass different arguments | One function; branch on ``state.harness`` | Same MPN, different `artifact_id` and kwargs — two formboards, two PDF drawings, two subsystem symbols |
 
-**Normal functions** (`cable_utils`, `note_utils`, `instances_list.modify`, …) are the language of a project type. They do not come with a folder, a revision, or an instance name.
+**Normal functions** (`cable_utils`, `note_utils`, `instances.modify`, …) are the language of a project type. They do not come with a folder, a revision, or an instance name.
 
 **Instructions from a relative** (`build_utils.run_instruction_from_relative`) are how one project can call a function defined on another — for example a harness calling ``connector_chooser`` or ``m85049_chooser`` on its parent system. That function lives in the relative revision's build instructions. It is not pulled from a library, it does not get `instance_data/macro/…`, and it does not have its own revision history. Default harness build rules call those functions after the system import. Extra kwargs are passed only if the function accepts them.
 
@@ -138,7 +138,7 @@ That is the same shape as a connector or a titleblock: part-number folder, revis
 
 ## What macros do
 
-Every shipped Harnice macro reads design data (typically the instances list) and writes files under `instance_data/macro/{artifact_id}/`: BOMs, formboards, PDF sheets, analysis drawings, tables, and similar deliverables. Default harness build instructions call a stack of them at the end of the script; default system build instructions call `subsystem_symbol`, `physical_model_drawing`, `block-diagram-svg-exporter`, `bom_table_bottom_up`, and `pdf_generator`.
+Every shipped Harnice macro reads design data (typically the instances file) and writes files under `instance_data/macro/{artifact_id}/`: BOMs, formboards, PDF sheets, analysis drawings, tables, and similar deliverables. Default harness build instructions call a stack of them at the end of the script; default system build instructions call `subsystem_symbol`, `physical_model_drawing`, `block-diagram-svg-exporter`, `bom_table_bottom_up`, and `pdf_generator`.
 
 You can write any rule you want in Python, save it to a library, and call it from build instructions.
 
@@ -249,9 +249,9 @@ These are the macros that ship in the general library. Unless noted, `lib_repo` 
 
 ### `bom_table_bottom_up`
 
-Builds a bill of materials table in any project type. Reads the instances list and groups every instance that has a `bom_line_number` by that number. It does not check the project type: whatever is in the `bom_line_number` column is what goes on the BOM. Stops with an error if no instance has a line number.
+Builds a bill of materials table in any project type. Reads the instances file and groups every instance that has a `bom_line_number` by that number. It does not check the project type: whatever is in the `bom_line_number` column is what goes on the BOM. Stops with an error if no instance has a line number.
 
-Assign the line numbers first. Mark the instances that belong on the BOM with `bom_line_number` `True`, then call `instances_list.assign_bom_line_numbers()`, which gives every instance with the same MPN the same number.
+Assign the line numbers first. Mark the instances that belong on the BOM with `bom_line_number` `True`, then call `instances.assign_bom_line_numbers()`, which gives every instance with the same MPN the same number.
 
 - The default harness build marks `harness_connector`, `cable`, and `backshell` instances.
 - The default system build marks `device`, `harness`, and `system` instances. Circuits also carry an MPN (the recommended cable), but they belong on the harness BOMs, so they are not marked.
@@ -273,20 +273,20 @@ Harness default (cable lengths):
 
 ```python
 bom_disclosure = {}
-for instance in instances_list.read():
+for instance in instances.read():
     if instance.get("item_type") == "cable" and instance.get("length"):
         bom_disclosure[instance.get("instance_name")] = {
             "Length with margin": float(instance.get("length")) + 12,
         }
 ```
 
-System default (one configuration field per device; `instances_list.configuration_value` reads one saved answer from `device_configuration`):
+System default (one configuration field per device; `instances.configuration_value` reads one saved answer from `device_configuration`):
 
 ```python
 bom_disclosure = {}
-for instance in instances_list.read():
+for instance in instances.read():
     bom_disclosure[instance.get("instance_name")] = {
-        "IP address": instances_list.configuration_value(instance, "ip_address"),
+        "IP address": instances.configuration_value(instance, "ip_address"),
     }
 ```
 
@@ -296,13 +296,13 @@ Then: `per_instance_disclosure=bom_disclosure`.
 
 The macro never decides what to show. Build instructions build `bom_disclosure` with a normal loop, so a value can come from anything build instructions can read. In a system, a placed device's `instance_name` is its refdes, so the dict is keyed per refdes.
 
-Only instances with a `bom_line_number` appear. Entries for other instances (circuits, connectors in a system) are ignored. Build the dict right before the `run_macro` call so it reads the current instances list.
+Only instances with a `bom_line_number` appear. Entries for other instances (circuits, connectors in a system) are ignored. Build the dict right before the `run_macro` call so it reads the current instances file.
 
 **Show any instances-list column.** Read the column from the instance row:
 
 ```python
 bom_disclosure = {}
-for instance in instances_list.read():
+for instance in instances.read():
     bom_disclosure[instance.get("instance_name")] = {
         "Print name": instance.get("print_name"),
         "Library": instance.get("lib_subpath"),
@@ -313,7 +313,7 @@ for instance in instances_list.read():
 
 ```python
 bom_disclosure = {}
-for instance in instances_list.read():
+for instance in instances.read():
     if instance.get("item_type") != "device":
         continue
     signals_path = os.path.join(
@@ -336,7 +336,7 @@ Cable lengths, two ways:
 
 ```python
 bom_disclosure = {}
-for instance in instances_list.read():
+for instance in instances.read():
     if instance.get("item_type") != "cable" or not instance.get("length"):
         continue
     length = float(instance.get("length"))
@@ -348,14 +348,14 @@ for instance in instances_list.read():
 
 Each key is one column, and each column gets its own total.
 
-Distance from origin, from the `3d_translate` column. That cell holds a dict as text (`{'x': …, 'y': …, 'z': …, 'alpha': …, 'beta': …, 'gamma': …}`), so turn it back into a dict with `ast.literal_eval` first. Add `import ast` and `import math` at the top of the file (the default harness build instructions already import `math`).
+Distance from origin, from the `3d_translate` column. That column holds a dict (`{'x': …, 'y': …, 'z': …, 'alpha': …, 'beta': …, 'gamma': …}`). Add `import math` at the top of the file if it is not there (the default harness build instructions already import it).
 
 ```python
 bom_disclosure = {}
-for instance in instances_list.read():
+for instance in instances.read():
     if not instance.get("3d_translate"):
         continue
-    translate = ast.literal_eval(instance.get("3d_translate"))
+    translate = instance.get("3d_translate")
     bom_disclosure[instance.get("instance_name")] = {
         "Distance From Origin": math.sqrt(
             translate["x"] ** 2 + translate["y"] ** 2 + translate["z"] ** 2
@@ -375,7 +375,7 @@ Default call: `artifact_id="bom-1"`, before `pdf_generator`.
 
 ### `tooling_list_exporter`
 
-Walks the instances list, parses each `lib_tools` cell (`ast.literal_eval` of a list or a single name), and emits a de-duplicated tooling list. Writes an SVG table (one column, header **REQUIRED TOOLING**) and a TSV. If nothing has tools, the TSV is removed so a stale file does not linger.
+Walks the instances file, reads each `lib_tools` list, and emits a de-duplicated tooling list. Writes an SVG table (one column, header **REQUIRED TOOLING**) and a TSV. If nothing has tools, the TSV is removed so a stale file does not linger.
 
 **Args:** none beyond `artifact_id`.
 
@@ -398,7 +398,7 @@ For each **segment** it calls `basic_segment_generator` as a **child macro**, or
 - `rotation` — optional, degrees (documented on the macro; placement uses flattened-network angles).
 - `dimension` — 0–100, opacity of segment length dimensions. Default harness overview passes `0` (hidden); omit for fully opaque (100).
 - `trace_path_item_types` — optional list of `item_type`s to draw as paths along the bundle instead of as symbols.
-- `flying_lead_splay_angle` — optional, degrees between neighboring conductors on every flying-lead segment (default 10), passed to `flying_lead_generator` as `splay_angle`. Flying-lead segments are drawn before anything is placed, so terminals find their `flying_lead_end` csys. Placement chains are resolved against the full instances list.
+- `flying_lead_splay_angle` — optional, degrees between neighboring conductors on every flying-lead segment (default 10), passed to `flying_lead_generator` as `splay_angle`. Flying-lead segments are drawn before anything is placed, so terminals find their `flying_lead_end` csys. Placement chains are resolved against the full instances file.
 
 **Writes:** `{pn-rev}-{artifact_id}-master.svg` (`output svg`).
 
@@ -425,12 +425,12 @@ Draws a segment that ends at a `harness_connector` whose `mpn` is `flying leads`
 
 Each splayed conductor gets a 2D output csys named `flying_lead_end` at its tip, pointing outward. It is written to `csys_children` on that conductor's conductor-segment row (`{conductor}.{segment}`, parented to the segment) and on the cavity the conductor ends in at the `flying leads` connector (e.g. `P4.3`, which the macro parents to the segment origin). A terminal or flagnote attaches with `parent_csys_instance_name="P4.3"` and `parent_csys_outputcsys_name="flying_lead_end"`.
 
-To use it, assign the connector at the loose end of the segment the general library part `flying leads` (`mpn="flying leads"`, `lib_repo="https://github.com/harnice/harnice-general-library"`, `lib_subpath="parts/flying_leads/"`). That part has no manufacturer and no drawing, has a `3d-mate` at its origin, and sets `"exclude_from_bom": true`, so `instances_list.assign_bom_line_numbers` leaves it off the BOM.
+To use it, assign the connector at the loose end of the segment the general library part `flying leads` (`mpn="flying leads"`, `lib_repo="https://github.com/harnice/harnice-general-library"`, `lib_subpath="parts/flying_leads/"`). That part has no manufacturer and no drawing, has a `3d-mate` at its origin, and sets `"exclude_from_bom": true`, so `instances.assign_bom_line_numbers` leaves it off the BOM.
 
 Terminals are not part of this drawing. Make them in the build instructions as ordinary instances, then add `terminal` to the item types in the formboard's `input_instances` to draw them (`tests/test-harness-4` does this):
 
 ```python
-for conductor in instances_list.read():
+for conductor in instances.read():
     for cavity in (conductor.get("node_at_end_a"), conductor.get("node_at_end_b")):
         if conductor.get("item_type") == "conductor" and str(cavity).startswith("P4."):
             terminal = {
@@ -443,7 +443,7 @@ for conductor in instances_list.read():
                 "parent_csys_outputcsys_name": "flying_lead_end",
                 "bom_line_number": True,
             }
-            instances_list.new_instance(terminal["instance_name"], terminal)
+            instances.new_instance(terminal["instance_name"], terminal)
             library_utils.pull(terminal)
 ```
 
@@ -475,7 +475,7 @@ Default harness build calls it as `conductor_layout-1` (`trace_item_types=["cond
 
 One schematic row per conductor: circuit ID on the left, a left-to-right path on the right (end A, mid nodes such as contacts, the conductor, end B). Ends come from `node_at_end_*` when set, otherwise from `circuit_utils.end_ports_of_circuit`.
 
-**Args:** `input_instances`. Rows that are not `item_type=="conductor"` are skipped. Default harness build passes `instances_list.read()`.
+**Args:** `input_instances`. Rows that are not `item_type=="conductor"` are skipped. Default harness build passes `instances.read()`.
 
 **Writes:** `{pn-rev}-{artifact_id}-circuit-visualizer-master.svg`.
 
@@ -497,7 +497,7 @@ Default call: `artifact_id="revhistory-1"`.
 
 Renders the build-note instances you pass in as an SVG table (number + text). Notes that point at instances get a flagnote bubble (pulled from that note's library MPN) in the number column.
 
-**Args:** `input_instances` — rows with `note_type=="build_note"`. Default harness build collects those from the instances list.
+**Args:** `input_instances` — rows with `note_type=="build_note"`. Default harness build collects those from the instances file.
 
 **Writes:** `{pn-rev}-{artifact_id}-master.svg`, and declares `{pn-rev}-{artifact_id}-build_notes-list.tsv` in its file structure.
 
@@ -508,7 +508,7 @@ Default call: `artifact_id="build_notes_table-1"`.
 
 One row per conductor: circuit ID, length (3 significant figures), cable group, conductor identifier, from/to connector group and cavity. Row fill is derived from the conductor's appearance (average of base + stripe colors) so the sheet, the CSV, and the Excel file stay in sync. Excel is Excel 97–2003 (`.xls`) because of the xlwt palette.
 
-**Args:** `input_instances` (optional; defaults to `instances_list.read()`). Non-conductors are skipped.
+**Args:** `input_instances` (optional; defaults to `instances.read()`). Non-conductors are skipped.
 
 **Writes:**
 
@@ -521,9 +521,9 @@ Default call: `artifact_id="wirelist-1"`.
 
 ### `harness_step_builder`
 
-Builds one 3D STEP of the harness from the chosen network and the instances list. Each chosen-network segment is swept as a circular tube along its existing Bezier (or straight line) using that segment's `diameter`. Each cable and conductor mapped onto those segments is swept as its own tube on the same centerline (jacket OD or conductor OD), so the solids overlap and can be shown or hidden independently in STEP mode. Every other instance that already has `model.step` is copied into the same file at the pose from `bundle_network_utils.calculate_location_3d` (`parent_csys` plus `3d_translate`). Missing models are skipped.
+Builds one 3D STEP of the harness from the chosen network and the instances file. Each chosen-network segment is swept as a circular tube along its existing Bezier (or straight line) using that segment's `diameter`. Each cable and conductor mapped onto those segments is swept as its own tube on the same centerline (jacket OD or conductor OD), so the solids overlap and can be shown or hidden independently in STEP mode. Every other instance that already has `model.step` is copied into the same file at the pose from `bundle_network_utils.calculate_location_3d` (`parent_csys` plus `3d_translate`). Missing models are skipped.
 
-**Args:** `chosen_network` — the chosen (solved) 3D network dict. Default harness build passes `bundle_network`. `input_instances` — which instances to write into the STEP. Default harness build passes `instances_list.read()`. Placement still walks the full instances list.
+**Args:** `chosen_network` — the chosen (solved) 3D network dict. Default harness build passes `bundle_network`. `input_instances` — which instances to write into the STEP. Default harness build passes `instances.read()`. Placement still walks the full instances file.
 
 **Writes:** `{pn-rev}-{artifact_id}.step`.
 
@@ -565,7 +565,7 @@ On first seed the macro writes a blank SVG. It does not add, move, or delete pri
 
 ### `physical_model_drawing`
 
-Draws the system physical assembly as one orthographic view. OpenCascade projects each placed device body to its visible edges and silhouettes, then the drawing adds that device's instance name. The name is left off when other bodies hide half or more of its silhouette. Hidden lines, mate connectors, and devices named in `hidden_instances` are left out.
+Draws the system physical assembly as one orthographic view. OpenCascade projects each placed device body to its visible edges and silhouettes, then the drawing adds that device's instance name. The name is left off when other bodies hide half or more of its silhouette. Hidden lines, device nodes, and devices named in `hidden_instances` are left out.
 
 A face photo that faces the camera is an SVG `<image>` link to the PNG already stored on that device, relative to the revision folder. The picture sits on the bounding-box face, the same face the physical-model viewer paints. A screenshot is drawn when any part of its face can be seen, even if its center is covered. Where a body shows, its screenshot is painted over the others there, so gear seen through an open rack frame stays on top of the frame's face. Anything else paints from farthest to nearest. `pdf_generator` embeds those links as raster images when it writes the PDF.
 
@@ -583,7 +583,7 @@ Default system build calls it once (`artifact_id="physical-1"`, `scale=1`, `line
 
 ### Device body macros
 
-`build_rectangular_physical_model`, `build_rackmount_physical_model`, `build_rackmount_enclosure`, and `build_physical_model_from_step` live in `macros/device_artifacts`. A device build calls one of them. The macro writes `fileio.path("body")`, the device's `body.step`. Arguments, the inch frame, and mate connectors are on the [CAD](../interacting_with_data/cad.md) page.
+`build_rectangular_physical_model`, `build_rackmount_physical_model`, `build_rackmount_enclosure`, and `build_physical_model_from_step` live in `macros/device_artifacts`. A device build calls one of them. The macro writes `fileio.path("body")`, the device's `body.step`. Arguments, the inch frame, and nodes are on the [CAD](../interacting_with_data/cad.md) page.
 
 Default call: `artifact_id="body-1"`.
 

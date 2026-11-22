@@ -1,11 +1,10 @@
-import ast
 import json
 import math
 import os
 import re
 
 from harnice import cli, fileio
-from harnice.lists import flattened_network, instances_list
+from harnice.lists import flattened_network, instances
 from harnice.utils import library_utils
 
 
@@ -74,7 +73,7 @@ def new_cable(instance_name, mpn, lib_repo, lib_subpath):
     if lib_subpath is None:
         lib_subpath = ""
 
-    instances_list.new_instance(
+    instances.new_instance(
         instance_name,
         {
             "item_type": "cable",
@@ -115,7 +114,7 @@ def prepare_for_conductor_assign(instance_name):
     - `instance_name` (str): Instance name of the conductor to clear.
     """
 
-    instances_list.modify(
+    instances.modify(
         instance_name,
         {
             "cable_group": "",
@@ -163,11 +162,11 @@ def assign_conductor_to_cable(instance_name, cable_instance_name, cable_identifi
             "'cable_instance_name' is required but blank"
         )
 
-    instances = instances_list.read()
+    instance_rows = instances.read()
 
     conductor = None
     cable = None
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("instance_name") == instance_name:
             if instance.get("cable_group") not in ["", None] or instance.get(
                 "cable_identifier"
@@ -214,7 +213,7 @@ def assign_conductor_to_cable(instance_name, cable_instance_name, cable_identifi
     )
     resolved_identifier = conductor_row.get("identifier")
 
-    for instance in instances:
+    for instance in instance_rows:
         if (
             instance.get("cable_group") == cable_instance_name
             and instance.get("cable_identifier") == resolved_identifier
@@ -226,12 +225,12 @@ def assign_conductor_to_cable(instance_name, cable_instance_name, cable_identifi
                 f"{instance.get('instance_name')}"
             )
 
-    instances_list.modify(
+    instances.modify(
         instance_name,
         {
             "cable_group": cable_instance_name,
             "cable_identifier": resolved_identifier,
-            "appearance": conductor_row.get("appearance"),
+            "appearance": fileio.parse_jsonish(conductor_row.get("appearance")) or "",
         },
     )
 
@@ -266,7 +265,7 @@ def assign_conductor_to_cable(instance_name, cable_instance_name, cable_identifi
             ]
             node = nested[0] if nested else None
     if cable_appearance:
-        instances_list.modify(
+        instances.modify(
             cable_instance_name,
             {"appearance": cable_appearance},
         )
@@ -296,20 +295,20 @@ def map_cables_and_conductors_to_segments():
         (a connector with none is left unmapped). No path between the ends
         raises.
     """
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("item_type") == "conductor":
             flattened_network.map_instance_to_segments(instance)
 
-    instances = instances_list.read()
-    by_name = {row.get("instance_name"): row for row in instances}
+    instance_rows = instances.read()
+    by_name = {row.get("instance_name"): row for row in instance_rows}
 
     conductor_lengths = {}
     conductor_paths = {}
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("item_type") != "conductor":
             continue
         name = instance.get("instance_name")
-        path = mapped_segment_hops(name, "conductor-segment", instances)
+        path = mapped_segment_hops(name, "conductor-segment", instance_rows)
         conductor_paths[name] = path
         length = 0
         for seg_name, _direction in path:
@@ -318,15 +317,15 @@ def map_cables_and_conductors_to_segments():
                 continue
             length += float(hop_length)
         conductor_lengths[name] = length
-        instances_list.modify(name, {"length": length})
+        instances.modify(name, {"length": length})
 
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("item_type") != "cable":
             continue
         cable_name = instance.get("instance_name")
         member_names = [
             conductor.get("instance_name")
-            for conductor in instances
+            for conductor in instance_rows
             if conductor.get("item_type") == "conductor"
             and conductor.get("cable_group") == cable_name
         ]
@@ -378,7 +377,7 @@ def map_cables_and_conductors_to_segments():
             mapped = dict(instance)
             mapped.update(updates)
             flattened_network.write_mapped_segment_instances(mapped, common_steps)
-        instances_list.modify(cable_name, updates)
+        instances.modify(cable_name, updates)
 
 
 _LENGTH_TO_INCHES = {
@@ -443,7 +442,7 @@ _BUNDLE_FACTORS = (
 )
 
 
-def mapped_segment_hops(instance_name, hop_item_type, instances=None):
+def mapped_segment_hops(instance_name, hop_item_type, instance_rows=None):
     """
     Ordered ``(segment_name, direction)`` hops for a cable or conductor.
 
@@ -453,10 +452,10 @@ def mapped_segment_hops(instance_name, hop_item_type, instances=None):
     """
     if instance_name in [None, ""]:
         return []
-    if instances is None:
-        instances = instances_list.read()
+    if instance_rows is None:
+        instance_rows = instances.read()
     hops = []
-    for hop in instances:
+    for hop in instance_rows:
         if hop.get("item_type") != hop_item_type:
             continue
         if hop.get("instance_name") != f"{instance_name}.{hop.get('segment_group')}":
@@ -514,26 +513,6 @@ def _awg_diameter_inches(raw):
     if gauge > 40 or gauge < -4:
         return None
     return 0.005 * (92 ** ((36 - gauge) / 39))
-
-
-def _parse_jsonish(raw):
-    if isinstance(raw, dict):
-        return raw
-    if raw in [None, ""]:
-        return None
-    text = str(raw).strip()
-    if not text:
-        return None
-    try:
-        parsed = json.loads(text)
-        return parsed if isinstance(parsed, dict) else None
-    except json.JSONDecodeError:
-        pass
-    try:
-        parsed = ast.literal_eval(text)
-    except (ValueError, SyntaxError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
 
 
 def _bundle_factor(count):
@@ -614,8 +593,8 @@ def _load_cable_attributes(cable_instance_name, cable_row=None):
     if cable_row is not None:
         raw = cable_row.get("attributes_json")
     if raw in [None, ""]:
-        raw = instances_list.attribute_of(cable_instance_name, "attributes_json")
-    parsed = _parse_jsonish(raw)
+        raw = instances.attribute_of(cable_instance_name, "attributes_json")
+    parsed = fileio.parse_jsonish(raw)
     if parsed:
         return parsed
     raise ValueError(
@@ -684,7 +663,7 @@ def _od_from_instance(instance):
     from_gauge = _awg_diameter_inches(instance.get("gauge") or instance.get("awg"))
     if from_gauge:
         return from_gauge
-    attrs = _parse_jsonish(instance.get("attributes_json"))
+    attrs = fileio.parse_jsonish(instance.get("attributes_json"))
     if attrs:
         found = _node_od(attrs)
         if found:
@@ -692,7 +671,7 @@ def _od_from_instance(instance):
     return None
 
 
-def conductor_od(conductor, instances=None):
+def conductor_od(conductor, instance_rows=None):
     """
     Outer diameter of a conductor instance, in inches.
 
@@ -707,9 +686,9 @@ def conductor_od(conductor, instances=None):
     name = conductor.get("instance_name")
     cable_name = conductor.get("cable_group")
     identifier = conductor.get("cable_identifier")
-    if instances is None:
-        instances = instances_list.read()
-    by_name = {row.get("instance_name"): row for row in instances}
+    if instance_rows is None:
+        instance_rows = instances.read()
+    by_name = {row.get("instance_name"): row for row in instance_rows}
     if cable_name not in ["", None] and identifier not in ["", None]:
         list_path = _conductor_list_path(cable_name)
         if os.path.isfile(list_path):
@@ -742,7 +721,7 @@ def conductor_od(conductor, instances=None):
     return 0.2
 
 
-def conductor_gauge(conductor, instances=None):
+def conductor_gauge(conductor, instance_rows=None):
     """
     Use this when a harness build needs the wire gauge of a conductor, such as to choose a terminal.
 
@@ -792,7 +771,7 @@ def conductor_gauge(conductor, instances=None):
     identifier = conductor.get("cable_identifier")
     if cable_name in ["", None] or identifier in ["", None]:
         return gauge_text(conductor) or properties_gauge(
-            _parse_jsonish(conductor.get("attributes_json"))
+            fileio.parse_jsonish(conductor.get("attributes_json"))
         )
 
     list_path = _conductor_list_path(cable_name)
@@ -802,10 +781,10 @@ def conductor_gauge(conductor, instances=None):
         )
         if gauge_text(row):
             return gauge_text(row)
-    if instances is None:
-        instances = instances_list.read()
+    if instance_rows is None:
+        instance_rows = instances.read()
     cable_row = next(
-        (row for row in instances if row.get("instance_name") == cable_name), None
+        (row for row in instance_rows if row.get("instance_name") == cable_name), None
     )
     try:
         attributes = _load_cable_attributes(cable_name, cable_row)
@@ -855,8 +834,8 @@ def calculate_bundle_diameter(segment_instance_name):
     if segment_instance_name in [None, ""]:
         raise ValueError("segment_instance_name is required but blank")
 
-    instances = instances_list.read()
-    by_name = {row.get("instance_name"): row for row in instances}
+    instance_rows = instances.read()
+    by_name = {row.get("instance_name"): row for row in instance_rows}
     segment = by_name.get(segment_instance_name)
     if segment is None:
         raise ValueError(f"Segment instance '{segment_instance_name}' not found")
@@ -868,7 +847,7 @@ def calculate_bundle_diameter(segment_instance_name):
 
     member_ods = []
     cables_on_segment = set()
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("item_type") != "cable":
             continue
         hop = by_name.get(f"{instance.get('instance_name')}.{segment_instance_name}")
@@ -882,7 +861,7 @@ def calculate_bundle_diameter(segment_instance_name):
         cables_on_segment.add(cable_name)
         member_ods.append(cable_jacket_od(cable_name, instance))
 
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("item_type") != "conductor":
             continue
         hop = by_name.get(f"{instance.get('instance_name')}.{segment_instance_name}")
@@ -895,8 +874,8 @@ def calculate_bundle_diameter(segment_instance_name):
         cable_group = instance.get("cable_group")
         if cable_group not in ["", None] and cable_group in cables_on_segment:
             continue
-        member_ods.append(conductor_od(instance, instances))
+        member_ods.append(conductor_od(instance, instance_rows))
 
     diameter = round(_bundle_diameter(member_ods), 4)
-    instances_list.modify(segment_instance_name, {"diameter": diameter})
+    instances.modify(segment_instance_name, {"diameter": diameter})
     return diameter

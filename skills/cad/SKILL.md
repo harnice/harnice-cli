@@ -2,7 +2,7 @@
 name: cad
 description: >-
   Write a Harnice device body and arrange those bodies in a system. Use when
-  the user asks for a physical model, body.step, a mate connector, a rack
+  the user asks for a physical model, body.step, a device node, a rack
   chassis or enclosure, cad.new, sketch, extrude, or a system assembly.
   A device pinout uses the device-signals-list skill. A catalog of device
   part numbers uses the part-family skill. System build.py uses the
@@ -38,8 +38,8 @@ A clone of https://github.com/harnice/harnice-cli keeps the same folder at
 can reach the internet. The CAD page is `interacting_with_data/cad.md`.
 
 Read `cad.md` before you sketch, before you choose a plane, and before you
-edit `physical.json`. Do not invent a function, a plane normal, or a mate
-field that page does not name. If you cannot read the page, say so and ask
+edit `physical.json`. Do not invent a function, a plane normal, or a node
+or mate field that page does not name. If you cannot read the page, say so and ask
 me to paste it. The table under Pick the body names the shipped
 macros. Copy the `run_macro` call from `cad.md`. Read that page before
 a custom solid.
@@ -47,8 +47,8 @@ a custom solid.
 
 ## What you are writing
 
-A device body is `fileio.path("body")` (`body.step`). Mate connectors are
-`mate_connectors` in `fileio.path("attributes")` (`attributes.json`). A
+A device body is `fileio.path("body")` (`body.step`). Its nodes are
+`nodes` in `fileio.path("attributes")` (`attributes.json`). A
 system arrangement is `fileio.path("physical assembly")` (`physical.json`).
 The system page rewrites `fileio.path("assembly")` (`assembly.step`) from
 that file.
@@ -111,7 +111,7 @@ links. After the first build that writes the solid I asked for, comment
 out that `run_macro` before I paste. Tell me that. Leave the call in
 `build.py` only when I still want the macro to replace the body.
 
-The rectangular macro writes no mates. The rack chassis macro writes `F1`
+The rectangular macro writes no nodes. The rack chassis macro writes `F1`
 upward. The enclosure writes `F1` on the front and `B1` on the back. Those
 ids are `source` `build`. Read `cad.md` for where they sit and which way +X
 points.
@@ -125,10 +125,10 @@ Follow the example and the function table in `cad.md`. Then:
    script does not attach loses its link on the next build. The PNG stays
    in `body_images/`.
 3. `cad.save_step(model, fileio.path("body"))`.
-4. `cad.mate` for connectors this script owns.
-5. `physical_body.load_body` and `cad.keep_gui_mates` before
-   `cad.save_mates`, so a pose I set on the page survives the next build.
-6. Call `cad.save_mates` only when the model has at least one mate.
+4. `cad.node` for nodes this script owns.
+5. `physical_body.load_body` and `cad.keep_gui_nodes` before
+   `cad.save_nodes`, so a pose I set on the page survives the next build.
+6. Call `cad.save_nodes` only when the model has at least one node.
 
 `cad.boolean_subtract` cuts rectangular prisms only. Both bodies are
 axis-aligned boxes. Name that limit in a comment if you use it.
@@ -138,10 +138,10 @@ axis-aligned boxes. Name that limit in a comment if you use it.
 may import `harnice.utils.cad`, because that file is the macro.
 
 A signals list is `skills/device-signals-list/SKILL.md`. Do not append
-signals from this skill unless I asked for the pinout as well. Every signals-list `connector_id` needs a mate with that id. The build
+signals from this skill unless I asked for the pinout as well. Every signals-list `connector_id` needs a node with that id. The build
 adds a missing one at the origin, including when `attributes.json` has
-no `mate_connectors` yet. `keep_gui_mates` copies them back before
-`save_mates`, so a rebuild that writes its own mates keeps them.
+no `nodes` yet. `keep_gui_nodes` copies them back before
+`save_nodes`, so a rebuild that writes its own nodes keeps them.
 
 
 ## Arrange a system
@@ -154,7 +154,7 @@ shape is in `cad.md`: `placements`, `mates`, `fixed`. `mates[].a` stays.
 `mates[].b` moves. `flip` true is face to face. A device is `b` of one
 mate. A name in `fixed` is never `b`.
 
-Use mate ids that exist on those devices. Rack units are `F1` at the
+Use node ids that exist on those devices. Rack units are `F1` at the
 front and `B1` at the back. A signals-list connector uses its
 `connector_id`. Ask me which connector fastens to which unit when I have
 not said.
@@ -169,7 +169,7 @@ page so Harnice solves the mates and writes it.
 - [ ] Dimensions I did not give were asked, and the ones I gave are in a comment
 - [ ] Face pictures on a rectangular or rack-chassis body are in `images`, and the PNG exists before the build that attaches it
 - [ ] An enclosure or imported STEP that will take pasted faces has that `run_macro` commented out after the solid is written
-- [ ] A custom script calls `keep_gui_mates` before `save_mates` when it saves mates
+- [ ] A custom script calls `keep_gui_nodes` before `save_nodes` when it saves nodes
 - [ ] `body.step` and `assembly.step` were not written by hand
 - [ ] An agent ran the device build after changing `build.py`, or said it could not
-- [ ] A `physical.json` edit names real devices and real mate ids, and I was told to open the system physical model page
+- [ ] A `physical.json` edit names real devices and real node ids, and I was told to open the system physical model page

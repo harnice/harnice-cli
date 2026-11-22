@@ -180,7 +180,7 @@ list. Identifiers must be unique across the cable.
 Family-specific keys (mass, datasheet, cable_od_mm, voltage) ride along. They
 do not replace the keys above.
 
-Devices write `default_refdes`. The device build fills `mate_connectors`
+Devices write `default_refdes`. The device build fills `nodes`
 from the signals-list `connector_id`s. Leave that key to the build. Extra
 keys (mass, datasheet, family) may ride along.
 
@@ -409,7 +409,7 @@ them: short, plain, and obviously about one function.
     Call choose_part(...) to get a library part number that exists.
     {family}_generator.py is for rewriting the library only. Never import it.
 
-    <one harness-build snippet: instances_list.modify with lib_repo + lib_subpath>
+    <one harness-build snippet: instances.modify with lib_repo + lib_subpath>
     """
     import csv
     import os
@@ -444,13 +444,13 @@ Rules:
 
 How a harness uses it:
 
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("item_type") != "harness_connector":
             continue
         device_mpn = instance.get("device_side_connector_mpn") or ""
         if not device_mpn.startswith("D38999"):
             continue
-        instances_list.modify(
+        instances.modify(
             instance.get("instance_name"),
             {
                 "mpn": D38999.find_mating_connector(device_mpn),
@@ -482,7 +482,7 @@ How a system uses a device chooser. Place device stores these on the symbol:
 A system build reads a placed device with
 system_utils.mpn_of_device_refdes(refdes). The chooser only has to return
 a PN that exists under lib_subpath. The module docstring shows that place
-block, not instances_list.modify.
+block, not instances.modify.
 
 
 ## PHASE 3 — ATTRIBUTES
@@ -930,7 +930,7 @@ catalog is large. No `--step-only`. No `--svg-only`.
 - [ ] Parts: `harnice --check-drawing */rev{REVISION}` exited 0, and you opened the image for the smallest, middle, and largest SKU and said what you saw
 - [ ] contacts or cable identifiers match the spec names. A device's connector_id and cavity names match the pinout
 - [ ] lib_repo + lib_subpath on the revision row match the library
-- [ ] A part or cable chooser docstring shows instances_list.modify. A device chooser docstring shows MPN, lib_repo, lib_subpath, and rev for Place device
+- [ ] A part or cable chooser docstring shows instances.modify. A device chooser docstring shows MPN, lib_repo, lib_subpath, and rev for Place device
 - [ ] Datasheet URLs sit on tables and on datasheet / mass_source fields
 - [ ] You did not generate SKUs the manufacturer does not sell
 - [ ] A device family asked the signals-list questions before writing build.py, and each build printed a signal-row count that matches that file's comment

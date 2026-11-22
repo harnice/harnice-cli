@@ -1,8 +1,8 @@
 """A small CAD model for a device body.
 
 Distances are inches. ``new`` starts a model. ``sketch``, ``extrude``,
-``attach_png``, and ``mate`` change that model. ``save_step`` writes the
-solid. ``save_mates`` writes the mate connectors. ``import_step`` only copies
+``attach_png``, and ``node`` change that model. ``save_step`` writes the
+solid. ``save_nodes`` writes the nodes. ``import_step`` only copies
 a file; it does not build a model, and images are not attached to an imported
 file.
 
@@ -19,7 +19,7 @@ class Model:
         self.planes = {}
         self.surfaces = {}
         self.solids = []
-        self.mates = []
+        self.nodes = []
 
 
 class Body:
@@ -553,7 +553,7 @@ def save_step(model, path):
         handle.write(text)
 
 
-def _add_mate(model, uuid, location, alpha, beta, gamma, source):
+def _add_node(model, uuid, location, alpha, beta, gamma, source):
     def number(label, value):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"{label} must be a number")
@@ -563,16 +563,16 @@ def _add_mate(model, uuid, location, alpha, beta, gamma, source):
         return got
 
     if not isinstance(uuid, str) or not uuid.strip():
-        raise ValueError("mate connector needs an id")
+        raise ValueError("node needs an id")
     uuid = uuid.strip()
-    for item in model.mates:
+    for item in model.nodes:
         if item["id"] == uuid:
-            raise ValueError(f"mate connector {uuid} already exists")
+            raise ValueError(f"node {uuid} already exists")
     if source not in ("build", "gui"):
-        raise ValueError("mate source must be build or gui")
+        raise ValueError("node source must be build or gui")
     if not isinstance(location, (list, tuple)) or len(location) != 3:
-        raise ValueError("mate location must be [x, y, z]")
-    model.mates.append({
+        raise ValueError("node location must be [x, y, z]")
+    model.nodes.append({
         "id": uuid,
         "location": [number("location", item) for item in location],
         "alpha": number("alpha", alpha),
@@ -582,31 +582,31 @@ def _add_mate(model, uuid, location, alpha, beta, gamma, source):
     })
 
 
-def mate(model, uuid, location, alpha=0, beta=0, gamma=0, source="build"):
-    """Add a mate connector. ``location`` is ``[x, y, z]`` inches. Angles are degrees.
+def node(model, uuid, location, alpha=0, beta=0, gamma=0, source="build"):
+    """Add a node. ``location`` is ``[x, y, z]`` inches. Angles are degrees.
 
-    This marks the mate ``build``. The page can select it and cannot move it.
-    ``source`` is accepted and does not leave the mate on the page.
+    This marks the node ``build``. The page can select it and cannot move it.
+    ``source`` is accepted and does not leave the node on the page.
     """
     if source not in ("build", "gui"):
-        raise ValueError("mate source must be build or gui")
-    _add_mate(model, uuid, location, alpha, beta, gamma, "build")
+        raise ValueError("node source must be build or gui")
+    _add_node(model, uuid, location, alpha, beta, gamma, "build")
 
 
-def keep_gui_mates(model, saved):
-    """Copy saved gui mates this run did not place.
+def keep_gui_nodes(model, saved):
+    """Copy saved gui nodes this run did not place.
 
-    A mate already on the model keeps the pose this run gave it. A saved
-    build mate this run did not place is left out.
+    A node already on the model keeps the pose this run gave it. A saved
+    build node this run did not place is left out.
     """
-    have = {item["id"] for item in model.mates}
+    have = {item["id"] for item in model.nodes}
     for item in saved:
         if not isinstance(item, dict) or item.get("source") != "gui":
             continue
         name = item.get("id")
         if not name or name in have:
             continue
-        _add_mate(
+        _add_node(
             model,
             name,
             item["location"],
@@ -617,13 +617,13 @@ def keep_gui_mates(model, saved):
         )
 
 
-def save_mates(model, path):
-    """Write this model's mate connectors into attributes.json."""
-    if not model.mates:
-        raise ValueError("no mate connectors to save")
+def save_nodes(model, path):
+    """Write this model's nodes into attributes.json."""
+    if not model.nodes:
+        raise ValueError("no nodes to save")
     from harnice.utils import physical_body
 
-    physical_body.save_mates(model.mates, path)
+    physical_body.save_nodes(model.nodes, path)
 
 
 def import_step(source, destination):

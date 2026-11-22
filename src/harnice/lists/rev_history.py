@@ -1,4 +1,3 @@
-import ast
 import importlib
 import os
 
@@ -230,13 +229,7 @@ def info(rev=None, path=None, field=None, all=False):
                 val = row.get(field)
 
                 if field == "affectedinstances":
-                    if not val or val.strip() == "":
-                        return []
-                    try:
-                        return ast.literal_eval(val)
-                    except Exception:
-                        # fallback: return empty list if malformed
-                        return []
+                    return fileio.parse_jsonish(val, list) or []
 
                 # other fields unchanged
                 return val
@@ -245,14 +238,9 @@ def info(rev=None, path=None, field=None, all=False):
             # Entire row requested: parse affectedinstances only
             # ------------------------------------------------------
             full_row = dict(row)
-            ai = row.get("affectedinstances")
-            if ai and ai.strip() != "":
-                try:
-                    full_row["affectedinstances"] = ast.literal_eval(ai)
-                except Exception:
-                    full_row["affectedinstances"] = []
-            else:
-                full_row["affectedinstances"] = []
+            full_row["affectedinstances"] = (
+                fileio.parse_jsonish(row.get("affectedinstances"), list) or []
+            )
 
             return full_row
 

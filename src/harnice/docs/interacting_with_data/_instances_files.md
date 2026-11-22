@@ -1,11 +1,11 @@
-## Interacting with Instances Lists
-An instances list is a list of every physical or notional item, idea, note, part, instruction, circuit, drawing element, thing, concept literally anything that describes how to build that harness or system.
+## Interacting with Instances Files
+An instances file is a list of every physical or notional item, idea, note, part, instruction, circuit, drawing element, thing, concept literally anything that describes how to build that harness or system.
 
-Instances lists are the single comprehensive source of truth for the project you are working on. Other inputs—especially **build instructions** (your Python script)—build this list, and all output documentation are derived from it.
+Instances files are the single comprehensive source of truth for the project you are working on. Other inputs—especially **build instructions** (your Python script)—build this file, and all output documentation are derived from it.
 
 ---
 ##Columns 
-*Columns are automatically generated when `instances_list.new()` is called. Additional columns for this kind of list may be added by the user.*
+*Columns are automatically generated when `instances.new()` is called. Additional columns for this kind of list may be added by the user.*
 
 | Column | Description |
 |--------|-------------|
@@ -39,10 +39,10 @@ Instances lists are the single comprehensive source of truth for the project you
 | `length_tolerance` | tolerance kept from the flattened CSV when derive rewrites a segment |
 | `diameter` | apparent diameter of a segment, used when the segment is drawn |
 | `appearance` | see harnice.utils.appearance for details |
-| `device_configuration` | compact JSON of filled configuration-setup answers (from BOM) |
+| `device_configuration` | dict of filled configuration-setup answers by field id (from BOM) |
 | `note_type` | build_note, rev_change_callout, bom_item, part_name, and other note kinds |
 | `note_number` | if there is a counter involved (rev, bom, build_note, etc) |
-| `note_parent` | the instance the note applies to. typically don't use this in the instances list, just note_utils |
+| `note_parent` | the instance the note applies to. typically don't use this in the instances file, just note_utils |
 | `note_text` | the content of the note |
 | `note_affected_instances` | list of instances that are affected by the note |
 | `lib_repo` | publicly traceable URL of the library this instance is from |
@@ -84,27 +84,29 @@ Instances lists are the single comprehensive source of truth for the project you
 
 ---
 ##Commands
-*These functions are already available in build instructions as `instances_list`. Use them as written.*
-??? info "`instances_list.read()`"
+*These functions are already available in build instructions as `instances`. Use them as written.*
+??? info "`instances.read()`"
 
-    Use this when a harness or system build needs every row of the instances list in the revision that is open.
+    Use this when a harness or system build needs every row of the instances file in the revision that is open.
     
-    Return every row of the instances list.
+    Return every row of the instances file.
     
-    The file is ``fileio.path("instances list")``. Cells come back as
-    strings. ``attribute_of`` parses a cell that starts with ``[`` or ``{``.
+    The file is ``fileio.path("instances")`` (``instances.json``). Every
+    row has every column. A blank column is ``""``. A dict or list that was
+    written comes back as a dict or list; every other value comes back as a
+    string.
 
-??? info "`instances_list.new()`"
+??? info "`instances.new()`"
 
-    Use this when the project build is starting the instances list. Harness and system builds call this before the script and replace the file. A build script does not call it again.
+    Use this when the project build is starting the instances file. Harness and system builds call this before the script and replace the file. A build script does not call it again.
     
-    Create a new empty instances list file with only the standard header (COLUMNS). Overwrites existing file if present.
+    Create a new empty instances file file. Overwrites the existing file if present.
 
-??? info "`instances_list.new_instance(instance_name, instance_data, ignore_duplicates=False)`"
+??? info "`instances.new_instance(instance_name, instance_data, ignore_duplicates=False)`"
 
-    Use this when a harness or system build needs one new item added to the instances list.
+    Use this when a harness or system build needs one new item added to the instances file.
     
-    Add a new instance to the instances list.
+    Add a new instance to the instances file.
     
     **Usage**
     `new_instance(instance_name, instance_data, ignore_duplicates=False)`
@@ -117,18 +119,18 @@ Instances lists are the single comprehensive source of truth for the project you
     **Returns**
     -1 on success. Raises on invalid input or duplicate (when `ignore_duplicates` is False).
 
-??? info "`instances_list.remove_instance(instance_to_delete)`"
+??? info "`instances.remove_instance(instance_to_delete)`"
 
-    Use this when a harness or system build needs one item removed from the instances list.
+    Use this when a harness or system build needs one item removed from the instances file.
     
-    Remove one instance from the instances list.
+    Remove one instance from the instances file.
     
     **Args**
     - `instance_to_delete`: Instance row dict (or any dict) whose `instance_name` key identifies the instance to remove. Matching is done by `instance_name` only.
 
-??? info "`instances_list.modify(instance_name, instance_data)`"
+??? info "`instances.modify(instance_name, instance_data)`"
 
-    Use this when a harness or system build needs to change columns on an item already in the instances list.
+    Use this when a harness or system build needs to change columns on an item already in the instances file.
     
     Update columns for an existing instance by name.
     
@@ -139,13 +141,13 @@ Instances lists are the single comprehensive source of truth for the project you
     **Raises**
     ValueError if no instance with `instance_name` exists.
 
-??? info "`instances_list.attribute_of(target_instance, attribute)`"
+??? info "`instances.attribute_of(target_instance, attribute)`"
 
-    Use this when a harness or system build needs one column of one item in the instances list.
+    Use this when a harness or system build needs one column of one item in the instances file.
     
     Return the value of one column for a single instance.
     
-        String values that look like Python literals (list or dict, e.g. starting with `[` or `{`) are parsed with `ast.literal_eval` and the parsed value is returned; otherwise the raw string is returned.
+    Dicts and lists stored in the list come back as they are. A string that starts with `[` or `{` is read with `fileio.parse_jsonish` and returned as a list or dict when it parses; otherwise the string is returned.
     
     **Args**
     - `target_instance`: The `instance_name` of the instance to look up.
@@ -154,9 +156,9 @@ Instances lists are the single comprehensive source of truth for the project you
     **Returns**
     The value of that column for the matching instance, or None if not found or attribute missing. List/dict-like strings are returned as list/dict.
 
-??? info "`instances_list.list_of_uniques(attribute)`"
+??? info "`instances.list_of_uniques(attribute)`"
 
-    Use this when a harness or system build needs the distinct non-empty values in one column of the instances list.
+    Use this when a harness or system build needs the distinct non-empty values in one column of the instances file.
     
     Return a list of unique non-empty values for one column across all instances.
     
@@ -164,9 +166,9 @@ Instances lists are the single comprehensive source of truth for the project you
     - `attribute`: The column name to collect (e.g. `"harness"`, `"item_type"`).
     
     **Returns**
-    List of unique values; blanks and None are omitted. Order follows first occurrence in the instances list.
+    List of unique values; blanks and None are omitted. Order follows first occurrence in the instances file.
 
-??? info "`instances_list.instance_in_connector_group_with_item_type(connector_group, item_type)`"
+??? info "`instances.instance_in_connector_group_with_item_type(connector_group, item_type)`"
 
     Use this when a harness build needs the single connector, backshell, or other item type in one connector group.
     
@@ -182,7 +184,7 @@ Instances lists are the single comprehensive source of truth for the project you
     **Raises**
     ValueError if `connector_group` or `item_type` is blank, or if more than one instance matches.
 
-??? info "`instances_list.seed_connector_nodes()`"
+??? info "`instances.seed_connector_nodes()`"
 
     Use this when a harness build needs a node instance for each connector group, with that group's connectors parented to the node.
     
@@ -199,7 +201,7 @@ Instances lists are the single comprehensive source of truth for the project you
     
     Connectors that already have a parent coordinate system are left unchanged.
 
-??? info "`instances_list.raise_error_on_unassigned_connectors(how_to_fix=None)`"
+??? info "`instances.raise_error_on_unassigned_connectors(how_to_fix=None)`"
 
     Use this when a harness build should stop because a harness connector still has no manufacturer part number.
     
@@ -218,7 +220,7 @@ Instances lists are the single comprehensive source of truth for the project you
     - `ValueError`: If any harness connector has a blank ``mpn``. The message
       lists each instance name and its ``device_side_connector_mpn``.
 
-??? info "`instances_list.assign_bom_line_numbers()`"
+??? info "`instances.assign_bom_line_numbers()`"
 
     Use this when a harness or system build needs sequential BOM line numbers on instances whose bom_line_number cell is "True".
     

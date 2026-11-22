@@ -2,7 +2,7 @@
 ---
 ##Commands
 *These functions are already available in build instructions as `library_utils`. Use them as written.*
-??? info "`library_utils.pull(input_dict, update_instances_list=True, destination_directory=None, record_library_history=True, include_filenames=None, replace_destination=False)`"
+??? info "`library_utils.pull(input_dict, update_instances_file=True, destination_directory=None, record_library_history=True, include_filenames=None, replace_destination=False)`"
 
     Use this when a build needs a library part copied into this project's instance_data.
     
@@ -10,13 +10,13 @@
     
     Copies a part (device, connector, cable, etc.) from the library repository into
     the project's `instance_data` directory. Handles revision selection, file copying,
-    and updating the instances list and library history. The function:
+    and updating the instances file and library history. The function:
     
     1. Validates required fields (`instance_name`, `lib_repo`, `mpn`)
     2. Determines which revision to use (specified or latest available)
     3. Copies the library revision to `lib`
     4. Copies editable files to the instance directory (only if not already present)
-    5. Updates the instances list with library metadata
+    5. Updates the instances file with library metadata
     6. Records the import in library history
     
     When ``include_filenames`` is provided, only those top-level files are copied
@@ -40,7 +40,7 @@
         - `item_type` (str): Type of item (device, connector, cable, etc.)
         - `lib_subpath` (str, optional): Subpath within the library
         - `lib_rev_used_here` (str, optional): Specific revision to use (e.g., `"1"`, `"rev1"`, `"A"`)
-    - `update_instances_list` (bool, optional): If `True`, updates the instances list with
+    - `update_instances_file` (bool, optional): If `True`, updates the instances file with
         library metadata. Defaults to `True`.
     - `destination_directory` (str, optional): Custom destination directory. If `None`,
         defaults to `instance_data/{item_type}/{instance_name}`.

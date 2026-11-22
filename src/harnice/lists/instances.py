@@ -1,12 +1,21 @@
-import ast
 import json
+import os
 from contextlib import contextmanager
+from threading import RLock
 
 from harnice import fileio, state
 from harnice.lists import cached_tsv
 
 # Rows of an instances-list edit that several adds share. None between edits.
 _pending = None
+
+# Parsed instances files, so repeated reads skip the disk.
+# Absolute path -> {"signature": (mtime_ns, size), "rows": [...]}
+_lock = RLock()
+_cache = {}
+
+# One encoder for every value written; json.dumps with options builds a new one per call.
+_encode_json = json.JSONEncoder(ensure_ascii=False, default=str).encode
 
 COLUMNS = [
     "harness",  # the physical harness (harness refdes) that this instance is part of
@@ -39,10 +48,10 @@ COLUMNS = [
     "length_tolerance",  # tolerance kept from the flattened CSV when derive rewrites a segment
     "diameter",  # apparent diameter of a segment, used when the segment is drawn
     "appearance",  # see harnice.utils.appearance for details
-    "device_configuration",  # compact JSON of filled configuration-setup answers (from BOM)
+    "device_configuration",  # dict of filled configuration-setup answers by field id (from BOM)
     "note_type",  # build_note, rev_change_callout, bom_item, part_name, and other note kinds
     "note_number",  # if there is a counter involved (rev, bom, build_note, etc)
-    "note_parent",  # the instance the note applies to. typically don't use this in the instances list, just note_utils
+    "note_parent",  # the instance the note applies to. typically don't use this in the instances file, just note_utils
     "note_text",  # the content of the note
     "note_affected_instances",  # list of instances that are affected by the note
     "lib_repo",  # publicly traceable URL of the library this instance is from
@@ -85,14 +94,189 @@ COLUMNS = [
 
 def read():
     """
-    Use this when a harness or system build needs every row of the instances list in the revision that is open.
+    Use this when a harness or system build needs every row of the instances file in the revision that is open.
 
-    Return every row of the instances list.
+    Return every row of the instances file.
 
-    The file is ``fileio.path("instances list")``. Cells come back as
-    strings. ``attribute_of`` parses a cell that starts with ``[`` or ``{``.
+    The file is ``fileio.path("instances")`` (``instances.json``). Every
+    row has every column. A blank column is ``""``. A dict or list that was
+    written comes back as a dict or list; every other value comes back as a
+    string.
     """
-    return cached_tsv.read(fileio.path("instances list"))
+    return read_file(fileio.path("instances"))
+
+
+def rows_from_json_text(text):
+    """
+    Use this when code has the text of an instances JSON file (for example from git) and needs its rows.
+
+    Return the rows in ``text``, in file order, each with every column filled in.
+    Blank text returns ``[]``.
+    """
+    records = json.loads(text) if text.strip() else {}
+    column_set = set(COLUMNS)
+    extra_columns = sorted(
+        {key for record in records.values() for key in record if key not in column_set}
+    )
+    columns = COLUMNS + extra_columns
+    rows = []
+    for name, record in records.items():
+        row = {column: "" for column in columns}
+        row.update(record)
+        row["instance_name"] = name
+        rows.append(row)
+    return rows
+
+
+def read_file(path):
+    """
+    Use this when a build needs every row of an instances file file, such as an imported harness's ``instances.json`` or the post harness instances file.
+
+    Return every row of the instances JSON file at ``path``.
+
+    The file is one JSON object keyed by ``instance_name``. Each value holds that
+    instance's non-blank columns. The rows come back in file order with every
+    column filled in, blank columns as ``""``.
+
+    Rows are copies, so changing them does not change what the next read returns.
+
+    **Raises:**
+    - `FileNotFoundError`: If the file does not exist.
+    """
+    path = os.path.abspath(os.fspath(path))
+    with _lock:
+        stat = os.stat(path)
+        signature = (stat.st_mtime_ns, stat.st_size)
+        cached = _cache.get(path)
+        if cached is None or cached["signature"] != signature:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+            except OSError as exc:
+                if cached_tsv.is_file_busy(exc):
+                    raise RuntimeError(cached_tsv.file_busy_message(path)) from exc
+                raise
+            cached = {"signature": signature, "rows": rows_from_json_text(text)}
+            _cache[path] = cached
+
+    # Copy nested dicts and lists too, so a caller editing one in place cannot
+    # change the cache.
+    def copy_value(value):
+        if isinstance(value, dict):
+            return {key: copy_value(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [copy_value(item) for item in value]
+        return value
+
+    copies = []
+    for row in cached["rows"]:
+        row = dict(row)
+        for key, value in row.items():
+            if isinstance(value, (dict, list)):
+                row[key] = copy_value(value)
+        copies.append(row)
+    return copies
+
+
+def _records(rows):
+    """Return ``{instance_name: {column: value}}`` as an instances file stores ``rows``.
+
+    Blank (``None`` or ``""``) columns are left out. Dicts and lists stay as they
+    are (tuples become lists). Every other value is stored as text, as the TSV did.
+    """
+    column_set = set(COLUMNS)
+    records = {}
+    for row in rows:
+        name = row.get("instance_name")
+        name = "" if name is None else str(name)
+        if not name:
+            raise ValueError(f"An instance has a blank instance_name: {row}")
+        if name in records:
+            raise ValueError(f"Two instances share the instance_name '{name}'")
+        record = {}
+        keys = COLUMNS + sorted(key for key in row if key not in column_set)
+        for key in keys:
+            value = row.get(key)
+            if key == "instance_name" or value is None or value == "":
+                continue
+            if isinstance(value, tuple):
+                value = list(value)
+            if not isinstance(value, (dict, list)):
+                value = str(value)
+            record[key] = value
+        records[name] = record
+    return records
+
+
+def write_file(path, rows):
+    """
+    Use this when a build writes a whole instances file, such as the post harness instances file.
+
+    Replace the instances JSON file at ``path`` with ``rows``.
+
+    Each row needs a unique, non-blank ``instance_name``. The file lists one
+    instance per key, in row order, indented two spaces per level so every
+    column and every key inside a dict or list is on its own line, and git
+    diffs show only the values that changed. Blank columns are left out.
+    Dicts and lists are stored as JSON; every other value is stored as text.
+
+    **Raises:**
+    - `ValueError`: If an ``instance_name`` is blank or repeated.
+    """
+    path = os.path.abspath(os.fspath(path))
+    text = (
+        json.dumps(_records(rows), indent=2, ensure_ascii=False, default=str) + "\n"
+    )
+    with _lock:
+        cached_tsv.replace_file(path, text)
+        stat = os.stat(path)
+        _cache[path] = {
+            "signature": (stat.st_mtime_ns, stat.st_size),
+            "rows": rows_from_json_text(text),
+        }
+
+
+def as_tsv_text(rows):
+    """
+    Use this when the console needs instances file rows as the tab-separated text its list pages read.
+
+    Return ``rows`` as tab-separated text: a header of ``COLUMNS`` then any other
+    columns (sorted), then one line per row. Dict and list cells are written as
+    compact JSON. Tabs and line breaks inside a cell become spaces.
+    """
+    column_set = set(COLUMNS)
+    extra_columns = sorted({key for row in rows for key in row if key not in column_set})
+    columns = COLUMNS + extra_columns
+    lines = ["\t".join(columns)]
+    for row in rows:
+        cells = []
+        for column in columns:
+            value = row.get(column)
+            if isinstance(value, (dict, list)):
+                value = _encode_json(value)
+            text = "" if value is None else str(value)
+            cells.append(" ".join(text.replace("\t", " ").splitlines()))
+        lines.append("\t".join(cells))
+    return "\n".join(lines) + "\n"
+
+
+@contextmanager
+def _edit(allow_missing=False):
+    """Yield the instances file rows; write the file when the block changed them."""
+    path = os.path.abspath(fileio.path("instances"))
+    with _lock:
+        try:
+            rows = read_file(path)
+        except FileNotFoundError:
+            if not allow_missing:
+                raise
+            rows = []
+        # The cached rows are never handed out, so they still hold what was read.
+        cached = _cache.get(path)
+        before = cached["rows"] if cached is not None else None
+        yield rows
+        if before is None or rows != before:
+            write_file(path, rows)
 
 
 @contextmanager
@@ -102,9 +286,7 @@ def _one_write():
     if _pending is not None:
         yield
         return
-    with cached_tsv.edit(
-        fileio.path("instances list"), COLUMNS, allow_missing=True
-    ) as rows:
+    with _edit(allow_missing=True) as rows:
         _pending = {
             "rows": rows,
             "names": {row.get("instance_name") for row in rows},
@@ -117,9 +299,9 @@ def _one_write():
 
 def new_instance(instance_name, instance_data, ignore_duplicates=False):
     """
-    Use this when a harness or system build needs one new item added to the instances list.
+    Use this when a harness or system build needs one new item added to the instances file.
 
-    Add a new instance to the instances list.
+    Add a new instance to the instances file.
 
     ## Usage
     `new_instance(instance_name, instance_data, ignore_duplicates=False)`
@@ -168,15 +350,13 @@ def new_instance(instance_name, instance_data, ignore_duplicates=False):
     if _pending is not None:
         return add(_pending["rows"], _pending["names"])
 
-    with cached_tsv.edit(
-        fileio.path("instances list"), COLUMNS, allow_missing=True
-    ) as rows:
+    with _edit(allow_missing=True) as rows:
         return add(rows, {row.get("instance_name") for row in rows})
 
 
 def modify(instance_name, instance_data):
     """
-    Use this when a harness or system build needs to change columns on an item already in the instances list.
+    Use this when a harness or system build needs to change columns on an item already in the instances file.
 
     Update columns for an existing instance by name.
 
@@ -203,15 +383,15 @@ def modify(instance_name, instance_data):
             _pending["names"].add(renamed)
         return
 
-    with cached_tsv.edit(fileio.path("instances list"), COLUMNS) as rows:
+    with _edit() as rows:
         change(rows)
 
 
 def remove_instance(instance_to_delete):
     """
-    Use this when a harness or system build needs one item removed from the instances list.
+    Use this when a harness or system build needs one item removed from the instances file.
 
-    Remove one instance from the instances list.
+    Remove one instance from the instances file.
 
     ## Args
     - `instance_to_delete`: Instance row dict (or any dict) whose `instance_name` key identifies the instance to remove. Matching is done by `instance_name` only.
@@ -228,34 +408,22 @@ def remove_instance(instance_to_delete):
         _pending["names"].discard(name)
         return
 
-    with cached_tsv.edit(fileio.path("instances list"), COLUMNS) as rows:
+    with _edit() as rows:
         drop(rows)
 
 
 def new():
     """
-    Use this when the project build is starting the instances list. Harness and system builds call this before the script and replace the file. A build script does not call it again.
+    Use this when the project build is starting the instances file. Harness and system builds call this before the script and replace the file. A build script does not call it again.
 
-    Create a new empty instances list file with only the standard header (COLUMNS). Overwrites existing file if present.
+    Create a new empty instances file file. Overwrites the existing file if present.
     """
-    cached_tsv.write(fileio.path("instances list"), COLUMNS, [])
+    write_file(fileio.path("instances"), [])
 
 
 def _excluded_from_bom(instance):
     """True when the instance's library attributes say ``exclude_from_bom``."""
-    raw = instance.get("attributes_json")
-    if isinstance(raw, dict):
-        attributes = raw
-    elif raw in (None, ""):
-        return False
-    else:
-        try:
-            attributes = json.loads(raw)
-        except (TypeError, ValueError):
-            try:
-                attributes = ast.literal_eval(raw)
-            except (ValueError, SyntaxError):
-                return False
+    attributes = instance.get("attributes_json")
     return isinstance(attributes, dict) and attributes.get("exclude_from_bom") is True
 
 
@@ -301,17 +469,17 @@ def assign_bom_line_numbers():
         apply(_pending["rows"])
         return
 
-    with cached_tsv.edit(fileio.path("instances list"), COLUMNS) as rows:
+    with _edit() as rows:
         apply(rows)
 
 
 def attribute_of(target_instance, attribute):
     """
-    Use this when a harness or system build needs one column of one item in the instances list.
+    Use this when a harness or system build needs one column of one item in the instances file.
 
     Return the value of one column for a single instance.
 
-        String values that look like Python literals (list or dict, e.g. starting with `[` or `{`) are parsed with `ast.literal_eval` and the parsed value is returned; otherwise the raw string is returned.
+    Dicts and lists stored in the list come back as they are. A string that starts with `[` or `{` is read with `fileio.parse_jsonish` and returned as a list or dict when it parses; otherwise the string is returned.
 
     ## Args
     - `target_instance`: The `instance_name` of the instance to look up.
@@ -323,13 +491,10 @@ def attribute_of(target_instance, attribute):
     for instance in read():
         if instance.get("instance_name") == target_instance:
             raw = instance.get(attribute)
-            if isinstance(raw, str) and raw.strip():
-                s = raw.strip()
-                if s.startswith("[") or s.startswith("{"):
-                    try:
-                        return ast.literal_eval(raw)
-                    except (ValueError, SyntaxError):
-                        pass
+            if isinstance(raw, str) and raw.strip().startswith(("[", "{")):
+                parsed = fileio.parse_jsonish(raw, (dict, list))
+                if parsed is not None:
+                    return parsed
             return raw
 
 
@@ -337,22 +502,16 @@ def configuration_value(instance, field_id):
     """
     Use this when a system build needs one saved configuration answer of a placed device.
 
-    Return one field from an instance's `device_configuration` column, the compact JSON of that device's saved configuration answers.
+    Return one field from an instance's `device_configuration` column, a dict of that device's saved configuration answers keyed by field `id`.
 
     ## Args
-    - `instance`: One row of the instances list (a dict, e.g. from `instances_list.read()`).
+    - `instance`: One row of the instances file (a dict, e.g. from `instances.read()`).
     - `field_id`: The configuration field `id`, e.g. `"ip_address"`.
 
     ## Returns
-    The saved value, or `""` if the instance has no saved answers, the JSON does not parse, or the field is not answered.
+    The saved value, or `""` if the instance has no saved answers or the field is not answered.
     """
-    text = (instance.get("device_configuration") or "").strip()
-    if not text:
-        return ""
-    try:
-        answers = json.loads(text)
-    except json.JSONDecodeError:
-        return ""
+    answers = instance.get("device_configuration")
     if not isinstance(answers, dict) or answers.get(field_id) is None:
         return ""
     return answers[field_id]
@@ -486,7 +645,7 @@ def raise_error_on_unassigned_connectors(how_to_fix=None):
 
 def list_of_uniques(attribute):
     """
-    Use this when a harness or system build needs the distinct non-empty values in one column of the instances list.
+    Use this when a harness or system build needs the distinct non-empty values in one column of the instances file.
 
     Return a list of unique non-empty values for one column across all instances.
 
@@ -494,7 +653,7 @@ def list_of_uniques(attribute):
     - `attribute`: The column name to collect (e.g. `"harness"`, `"item_type"`).
 
     ## Returns
-    List of unique values; blanks and None are omitted. Order follows first occurrence in the instances list.
+    List of unique values; blanks and None are omitted. Order follows first occurrence in the instances file.
     """
     output = []
     for instance in read():

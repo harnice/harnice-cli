@@ -27,7 +27,7 @@ Projects and macros have their own pre-defined **file structure**. It's stored a
 def file_structure(): # example of a file structure of a project
     return {
         "build.py": "build instructions",
-        "instances.tsv": "instances list",
+        "instances.json": "instances",
         "libhist.tsv": "library history",
         "flat.csv": "flattened network",
         "available.json": "available network",
@@ -48,7 +48,7 @@ Here's the basics of how to read a file structure dictionary:
 
 ??? info "`fileio.path(target_value, structure_dict=None, base_directory=None)`"
 
-    Use this when a build needs the path of a file in the revision that is open, looked up by its file key (for example "instances list" or "revision history").
+    Use this when a build needs the path of a file in the revision that is open, looked up by its file key (for example "instances" or "revision history").
     
     Return the full path to a file identified by its file key.
     
@@ -250,14 +250,18 @@ Behind the scenes, Harnice stores the current part number and revision number in
     
     If **filepath** is an existing file path, that file is read. If not, **filepath** is
     treated as a file key and `fileio.path(filepath)` is used to resolve the path
-    (e.g. `"instances list"` or `"signals list"`).
+    (e.g. `"instances"` or `"signals list"`).
     
     **Args:**
     
-    - **filepath** — Path to a TSV file, or a file key (e.g. `"instances list"`).
+    - **filepath** — Path to a TSV file, or a file key (e.g. `"instances"`).
     - **delimiter** — Column delimiter; default `"\t"`.
     
     **Returns:** List of dicts, one per data row, with keys from the header row (`list`).
+    
+    The instances file and post harness instances file are JSON files
+    (``instances.json``, ``instances_w_hrns.json``). For those, the rows come from
+    `instances.read_file`.
     
     **Raises:** `FileNotFoundError` if the path does not exist or the resolved path does not exist.
 

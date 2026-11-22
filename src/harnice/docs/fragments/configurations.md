@@ -31,7 +31,7 @@ A new device gets a blank `fileio.path("configuration setup")`. Add a field for 
 | Device symbol | `fileio.path("block diagram symbol")` | Text is a Python f-string. `{configuration.get("field_id")}` reads a field |
 | System block diagram | `<configuration>` under the placed device `<g>` | Instance answers as JSON |
 | System BOM | `configuration` column | Compact JSON object for that device. Parse the cell, then key by field id |
-| System instances list | `device_configuration` | The same answers after the BOM is imported |
+| System instances file | `device_configuration` | The same answers after the BOM is imported |
 | Placed instance copy | that instance's `fileio.path("configuration setup")` | The device's setup form, used to render the instance editor |
 
 When you build a device on its own, Harnice fills `configuration` from each field's `default` in `fileio.path("configuration setup")`. When a system rebuilds a placed device, instance answers from the diagram / BOM override those defaults. Missing keys are still filled from the setup defaults so `fileio.path("build instructions")` always sees a complete dict.
@@ -432,9 +432,21 @@ Another program reads a placed device's answers from the system BOM. The steps, 
 
 ### Showing values on the symbol
 
-Text in the device **block diagram symbol** is a Python f-string. The symbol keeps the expression. When a system builds that device, Harnice evaluates the f-string in the device build namespace and writes the resulting string into the system diagram.
+Text in the device **block diagram symbol** is written as a Python f-string. The symbol keeps the expression. When a system builds that device, Harnice evaluates the f-string and writes the resulting string into the system diagram.
 
-`configuration` is the same dict the build instructions see. `refdes` is the instance name on the diagram. Other names already available in build instructions (`fileio`, `state`, and the list and utility modules) are available too, including names assigned while `build.py` runs.
+`configuration` is the same dict the build instructions see. `refdes` is the instance name on the diagram. A name `build.py` assigned is available too when it holds plain data: text, a number, `True` / `False`, `None`, or a list, tuple, or dict of those. To show a value that takes a module or a function to work out, store it in such a name in `build.py` first, then show it with `{name}`.
+
+Symbol text comes from library files, so Harnice never runs it as Python. It only understands:
+
+- text, numbers, `True`, `False`, `None`, lists, tuples, and dicts
+- `+ - * / // % **`, comparisons, `and` / `or` / `not`, and `x if condition else y`
+- indexing and slicing, such as `configuration["U"]` and `refdes[:3]`
+- the functions `abs`, `bool`, `float`, `int`, `len`, `max`, `min`, `round`, `sorted`, `str`, and `sum`
+- the text methods `capitalize`, `endswith`, `join`, `lower`, `lstrip`, `replace`, `rstrip`, `split`, `startswith`, `strip`, `title`, and `upper`
+- the dict methods `get`, `items`, `keys`, and `values`, and the list methods `count` and `index`
+- format specs and conversions, such as `{configuration["U"] * 1.75:.2f}` and `{refdes!r}`
+
+Anything else is refused: modules such as `fileio`, other attributes, names that start with `_`, keyword arguments, and comprehensions. Very large results are refused too. A refused or failed expression prints a warning and the text stays as written, so the diagram shows what did not work.
 
 ```text
 {refdes}

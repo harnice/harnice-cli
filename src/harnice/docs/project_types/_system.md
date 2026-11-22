@@ -7,9 +7,9 @@ A collection of devices and harnesses that satisfies a set of functionality requ
 
 System data is stored in the following file formats.
 
-??? info "Instances List"
+??? info "Instances File"
 
-    {% include-markdown "interacting_with_data/_instances_lists.md" %}
+    {% include-markdown "interacting_with_data/_instances_files.md" %}
 
 ??? info "Library Import History"
 
@@ -31,9 +31,9 @@ System data is stored in the following file formats.
 
     {% include-markdown "interacting_with_data/_netlists.md" %}
 
-??? info "Post-Harness Instances List"
+??? info "Post-Harness Instances File"
 
-    {% include-markdown "interacting_with_data/_post_harness_instances_lists.md" %}
+    {% include-markdown "interacting_with_data/_post_harness_instances_files.md" %}
 
 ??? info "Signals List"
 
@@ -213,7 +213,7 @@ fileio.dirpath("part_directory")                 |-- yourpn/
 fileio.path("revision history")                      |-- revhistory.csv
 fileio.dirpath("rev_directory")                      L-- your rev/
 fileio.path("build instructions")                        |-- build.py
-fileio.path("instances list")                            |-- instances.tsv
+fileio.path("instances")                                 |-- instances.json
 fileio.path("block diagram")                             |-- blockdiagram.svg
 fileio.path("icd")                                       |-- signals.tsv
 fileio.path("physical assembly")                         |-- physical.json
@@ -224,7 +224,7 @@ fileio.dirpath("instance_data")                          |-- instance_data/
 fileio.dirpath("lists")                                  |-- lists/
 fileio.path("bom")                                       |   |-- bom.tsv
 fileio.path("circuits list")                             |   |-- circuits.tsv
-fileio.path("post harness instances list")               |   |-- instances_w_hrns.tsv
+fileio.path("post harness instances")                    |   |-- instances_w_hrns.json
 fileio.path("system connector list")                     |   |-- connectors.tsv
 fileio.path("mapped channels set")                       |   |-- mapped.tsv
 fileio.path("library history")                           |   L-- libhist.tsv

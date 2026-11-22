@@ -8,9 +8,8 @@ import xml.etree.ElementTree as ET
 from collections import deque
 
 from harnice import fileio
-from harnice.lists import instances_list
+from harnice.lists import instances
 from harnice.utils.bundle_network_utils import (
-    _as_dict,
     _csys_chain,
     _csys_child_of,
     _point3,
@@ -436,7 +435,7 @@ def derive(network: dict) -> list[dict]:
     adds 180° to each heading, so A is left of B, or above B when the
     segment is vertical.
 
-    On the instances list, each node receives ``2d_translate`` ``{x, y}``,
+    On the instances file, each node receives ``2d_translate`` ``{x, y}``,
     parent ``origin`` / ``origin``, ``absolute_rotation``, and
     ``3d_translate`` from the network node. A node id with no instance is
     created as ``item_type`` ``"node"``. Each segment is created or updated
@@ -569,9 +568,9 @@ def derive(network: dict) -> list[dict]:
             circular_mean = math.degrees(math.atan2(mean_sin, mean_cos)) % 360
             node_abs_rotation[node] = (circular_mean + 180) % 360
 
-        # Write positions and rotation into the instances list, creating nodes if missing
+        # Write positions and rotation into the instances file, creating nodes if missing
         existing_names = {
-            inst["instance_name"] for inst in instances_list.read()
+            inst["instance_name"] for inst in instances.read()
         }
         for node_name, (x, y) in node_positions.items():
             abs_rot = node_abs_rotation.get(node_name, "")
@@ -593,7 +592,7 @@ def derive(network: dict) -> list[dict]:
                     "gamma": net_node.get("gamma"),
                 }
             if node_name in existing_names:
-                instances_list.modify(node_name, node_data)
+                instances.modify(node_name, node_data)
             else:
                 node_data.update(
                     {
@@ -601,7 +600,7 @@ def derive(network: dict) -> list[dict]:
                         "location_type": "node",
                     }
                 )
-                instances_list.new_instance(node_name, node_data)
+                instances.new_instance(node_name, node_data)
 
     # Create or update an instance for each segment
     for row in rows:
@@ -617,12 +616,12 @@ def derive(network: dict) -> list[dict]:
             "absolute_rotation": row["angle"],
             "length": round(float(row["length"]), 2),
             "length_tolerance": row["length_tolerance"],
-            "subdivisions": row.get("subdivisions") or "",
+            "subdivisions": parse_subdivisions(row.get("subdivisions")) or "",
         }
         try:
-            instances_list.new_instance(segment_id, segment_data)
+            instances.new_instance(segment_id, segment_data)
         except ValueError:  # assuming this happens if the instance already exists
-            instances_list.modify(segment_id, segment_data)
+            instances.modify(segment_id, segment_data)
 
     return rows
 
@@ -636,7 +635,7 @@ def write_mapped_segment_instances(instance, segment_steps):
     ``segment_order``.
     """
     for order, (seg_name, direction) in enumerate(segment_steps, start=1):
-        instances_list.new_instance(
+        instances.new_instance(
             f"{instance.get('instance_name')}.{seg_name}",
             {
                 "harness": instance.get("harness"),
@@ -689,7 +688,7 @@ def write_mapped_segment_instances(instance, segment_steps):
                     "this_channel_to_channel_type"
                 ),
                 "signal_of_channel_type": instance.get("signal_of_channel_type"),
-                "length": instances_list.attribute_of(seg_name, "length"),
+                "length": instances.attribute_of(seg_name, "length"),
             },
         )
 
@@ -737,16 +736,16 @@ def map_instance_to_segments(instance):
             raise ValueError(
                 f"Instance '{instance.get('instance_name')}' has no {endpoint_column}."
             )
-        if instances_list.attribute_of(endpoint, "item_type") == "node":
+        if instances.attribute_of(endpoint, "item_type") == "node":
             return endpoint
-        if instances_list.attribute_of(endpoint, "location_type") != "node":
+        if instances.attribute_of(endpoint, "location_type") != "node":
             raise ValueError(
                 f"While mapping '{instance.get('instance_name')}' to segments, "
                 f"location type of '{endpoint}' is not a node."
             )
 
-        connector_group = instances_list.attribute_of(endpoint, "connector_group")
-        node = instances_list.instance_in_connector_group_with_item_type(
+        connector_group = instances.attribute_of(endpoint, "connector_group")
+        node = instances.instance_in_connector_group_with_item_type(
             connector_group, "node"
         )
         if node == 0:
@@ -769,7 +768,7 @@ def map_instance_to_segments(instance):
     segment_lookup = {}  # frozenset({node_a, node_b}) -> segment name
     seg_endpoints = {}  # segment name -> (node_a, node_b) in stored orientation
     connector_nodes = set()
-    for row in instances_list.read():
+    for row in instances.read():
         if (
             row.get("item_type") == "node"
             and row.get("connector_group") not in ("", None)
@@ -794,7 +793,7 @@ def map_instance_to_segments(instance):
         # out to the adjacent free end on the shortest segment, then back.
         def seg_length(seg_name):
             try:
-                return float(instances_list.attribute_of(seg_name, "length"))
+                return float(instances.attribute_of(seg_name, "length"))
             except (TypeError, ValueError):
                 return float("inf")
 
@@ -811,9 +810,9 @@ def map_instance_to_segments(instance):
         _length, _node, seg_name, direction = min(neighbors)
         segment_steps = [(seg_name, direction)]
         write_mapped_segment_instances(instance, segment_steps)
-        base = instances_list.attribute_of(seg_name, "length")
+        base = instances.attribute_of(seg_name, "length")
         if base not in ("", None):
-            instances_list.modify(
+            instances.modify(
                 f"{instance.get('instance_name')}.{seg_name}",
                 {"length": float(base) * 2},
             )
@@ -875,7 +874,7 @@ def calculate_location(lookup_instance, instances):
 
     Raises:
         ValueError: If parent coordinate system information is missing or invalid, or
-            if parent instances cannot be found in the instances list.
+            if parent instances cannot be found in the instances file.
     """
 
     def translate_2d(instance):
@@ -887,7 +886,7 @@ def calculate_location(lookup_instance, instances):
             except (TypeError, ValueError):
                 return None
 
-        td = _as_dict(instance.get("2d_translate"))
+        td = fileio.parse_jsonish(instance.get("2d_translate")) or {}
         if td:
             return (
                 float_or_none(td.get("x")),
@@ -1076,16 +1075,16 @@ def prepare_analyze_trace_instances(item_type, network_node_ids=None):
             raise ValueError(
                 f"Instance '{instance.get('instance_name')}' has no {endpoint_column}."
             )
-        if instances_list.attribute_of(endpoint, "item_type") == "node":
+        if instances.attribute_of(endpoint, "item_type") == "node":
             return endpoint
-        if instances_list.attribute_of(endpoint, "location_type") != "node":
+        if instances.attribute_of(endpoint, "location_type") != "node":
             raise ValueError(
                 f"While mapping '{instance.get('instance_name')}' to segments, "
                 f"location type of '{endpoint}' is not a node."
             )
 
-        connector_group = instances_list.attribute_of(endpoint, "connector_group")
-        node = instances_list.instance_in_connector_group_with_item_type(
+        connector_group = instances.attribute_of(endpoint, "connector_group")
+        node = instances.instance_in_connector_group_with_item_type(
             connector_group, "node"
         )
         if node == 0:
@@ -1096,7 +1095,7 @@ def prepare_analyze_trace_instances(item_type, network_node_ids=None):
         return node.get("instance_name")
 
     out = []
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("item_type") != item_type:
             continue
         if instance.get("location_type") != "segment":
@@ -1175,7 +1174,7 @@ def trace_layer_markup(
 
     if not network.get("segments"):
         return ""
-    instances = prepare_analyze_trace_instances(
+    instance_rows = prepare_analyze_trace_instances(
         item_type, network_node_ids=set(network["nodes"])
     )
     if input_instances is not None:
@@ -1185,18 +1184,18 @@ def trace_layer_markup(
             if instance.get("instance_name")
         }
         requested_names = set(appearance_by_name)
-        instances = [
+        instance_rows = [
             instance
-            for instance in instances
+            for instance in instance_rows
             if instance.get("instance_name") in requested_names
         ]
-        for instance in instances:
+        for instance in instance_rows:
             supplied = appearance_by_name[instance.get("instance_name")]
             if supplied not in [None, ""]:
                 instance["appearance"] = supplied
     reachable = [
         inst
-        for inst in instances
+        for inst in instance_rows
         if network_has_path(inst.get("node_at_end_a"), inst.get("node_at_end_b"))
     ]
     if not reachable:
@@ -1221,7 +1220,7 @@ def trace_layer_markup(
         trace_group_opacity=1,
         connector_node_ids={
             row.get("instance_name")
-            for row in instances_list.read()
+            for row in instances.read()
             if row.get("item_type") == "node"
             and row.get("connector_group") not in ("", None)
             and row.get("instance_name") not in ("", None)

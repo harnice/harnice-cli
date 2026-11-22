@@ -76,7 +76,7 @@ def run_macro(
             "instance_name": artifact_id,
         },
         destination_directory=fileio.dirpath(None, base_directory=base_directory),
-        update_instances_list=False,
+        update_instances_file=False,
         # Re-runs already have a history row; appending again would raise.
         record_library_history=not already_recorded,
     )
@@ -326,7 +326,7 @@ def remove_unused_instance_data():
     Use this when a build should drop instance_data folders for refdes that are no longer in the project.
 
     Deletes each ``instance_data/<item_type>/<refdes>`` directory whose refdes
-    is not an ``instance_name`` in the instances list or the library history.
+    is not an ``instance_name`` in the instances file or the library history.
     When a row records an ``item_type``, only the folder under that type is
     kept. Nested ``instance_data`` inside a kept instance (a device's macros,
     a library snapshot under ``lib``) is left alone; that project cleans its
@@ -343,7 +343,7 @@ def remove_unused_instance_data():
     """
     import shutil
 
-    from harnice.lists import instances_list
+    from harnice.lists import instances
 
     root = os.path.join(fileio.rev_directory(), "instance_data")
     if not os.path.isdir(root):
@@ -353,7 +353,7 @@ def remove_unused_instance_data():
     # not be read, so an empty project is not confused with a missing file.
     active = {}
     readable = False
-    for reader in (instances_list.read, library_history.read):
+    for reader in (instances.read, library_history.read):
         try:
             rows = reader()
         except (OSError, TypeError, KeyError, ValueError):

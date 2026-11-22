@@ -45,7 +45,7 @@ fileio.path("flattened network svg")               |   |-- flat.svg
 fileio.path("circuits overlay")                    |   |-- circuits.svg
 fileio.path("cable overlay")                       |   L-- cable.svg
 fileio.path("build instructions")                  |-- build.py
-fileio.path("instances list")                      |-- instances.tsv
+fileio.path("instances")                           |-- instances.json
 fileio.path("library history")                     |-- libhist.tsv
 fileio.dirpath("instance_data")                    |-- instance_data/
 fileio.path("gitignore")                           L-- .gitignore

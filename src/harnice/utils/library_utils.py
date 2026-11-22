@@ -4,12 +4,12 @@ import shutil
 import filecmp
 import json
 from harnice import cli, fileio
-from harnice.lists import instances_list, library_history, rev_history
+from harnice.lists import instances, library_history, rev_history
 from harnice.utils import block_diagram_utils
 
 def _mpn_from_instances(instance_name):
     try:
-        return (instances_list.attribute_of(instance_name, "mpn") or "").strip()
+        return (instances.attribute_of(instance_name, "mpn") or "").strip()
     except Exception:
         return ""
 
@@ -281,7 +281,7 @@ def _instance_data_files_exist(destination_directory):
 
 def pull(
     input_dict,
-    update_instances_list=True,
+    update_instances_file=True,
     destination_directory=None,
     record_library_history=True,
     include_filenames=None,
@@ -294,13 +294,13 @@ Imports a part from the library into the project.
 
 Copies a part (device, connector, cable, etc.) from the library repository into
 the project's `instance_data` directory. Handles revision selection, file copying,
-and updating the instances list and library history. The function:
+and updating the instances file and library history. The function:
 
 1. Validates required fields (`instance_name`, `lib_repo`, `mpn`)
 2. Determines which revision to use (specified or latest available)
 3. Copies the library revision to `lib`
 4. Copies editable files to the instance directory (only if not already present)
-5. Updates the instances list with library metadata
+5. Updates the instances file with library metadata
 6. Records the import in library history
 
 When ``include_filenames`` is provided, only those top-level files are copied
@@ -324,7 +324,7 @@ instance data.
     - `item_type` (str): Type of item (device, connector, cable, etc.)
     - `lib_subpath` (str, optional): Subpath within the library
     - `lib_rev_used_here` (str, optional): Specific revision to use (e.g., `"1"`, `"rev1"`, `"A"`)
-- `update_instances_list` (bool, optional): If `True`, updates the instances list with
+- `update_instances_file` (bool, optional): If `True`, updates the instances file with
     library metadata. Defaults to `True`.
 - `destination_directory` (str, optional): Custom destination directory. If `None`,
     defaults to `instance_data/{item_type}/{instance_name}`.
@@ -553,11 +553,11 @@ instance data.
             input_dict.get("device_configuration") or ""
         )
 
-    if update_instances_list:
+    if update_instances_file:
         try:
-            instances_list.modify(input_dict.get("instance_name"), update_contents)
+            instances.modify(input_dict.get("instance_name"), update_contents)
         except ValueError:
-            instances_list.new_instance(
+            instances.new_instance(
                 input_dict.get("instance_name"), update_contents
             )
 

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from harnice import fileio
-from harnice.lists import instances_list
+from harnice.lists import instances
 
 
 Point3D = tuple[float, float, float]

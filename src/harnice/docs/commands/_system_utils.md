@@ -39,13 +39,13 @@
 
     Use this when a harness that comes from a system needs that system's instances for one harness refdes.
     
-    Import harness instances from a system revision's instances list for one harness.
+    Import harness instances from a system revision's instances file for one harness.
     
     Resolves the system revision folder from ``fileio.path("repository locations")`` as
     ``{local_path}/{system_lib_subpath}/{system_pn}/rev{system_rev}``,
-    then reads ``fileio.path("instances list")`` from that folder,
+    then reads ``fileio.path("instances")`` from that folder,
     sets ``state.harness`` to ``target_harness``, and copies every instance whose
-    ``harness`` column matches into the current harness instances list. Circuit
+    ``harness`` column matches into the current harness instances file. Circuit
     instances are imported as conductors (same fields,
     ``item_type`` set to ``conductor``). ``print_name``, ``print_name_at_end_a``,
     ``print_name_at_end_b``, and ``appearance`` are copied exactly from the circuit,
@@ -59,7 +59,7 @@
     ``{harness_side_connector_id}.{cavity}``. Print names are set at creation:
     harness connectors use the connector group, cavities use ``cavity {id}``,
     and nodes use the instance name. Then seeds a node for each connector group
-    via ``instances_list.seed_connector_nodes()``.
+    via ``instances.seed_connector_nodes()``.
     
     **Args:**
     - `system_pn` (str): Part number of the system whose harness you are importing.
@@ -70,7 +70,7 @@
     - `target_harness` (str): Harness reference designator to import.
     
     **Raises:**
-    - `FileNotFoundError`: If the system instances list file does not exist.
+    - `FileNotFoundError`: If the system instances file file does not exist.
     - `ValueError`: If required arguments are missing, if ``system_lib_repo`` is
       not in ``repository_locations.csv``, if no connectors/circuits exist for
       ``target_harness``, or if a mating connector on that harness is unnamed.
@@ -116,14 +116,14 @@
 
     Use this when a system build should stop if one imported harness design's conductors do not satisfy the circuits required by the parent system.
     
-    Checks one harness using only the post harness instances list, so it checks the same
+    Checks one harness using only the post harness instances file, so it checks the same
     data that later system outputs read. Rebuild that list first in the build
     instructions, because the automatic rebuild only runs after they finish. Read it
     once and pass the rows to each call, so the file is not re-read for every harness:
     
     ```python
-    post_harness_instances_list.rebuild()
-    post_harness_instances = fileio.read_tsv("post harness instances list")
+    post_harness_instances.rebuild()
+    post_harness_instances = fileio.read_tsv("post harness instances")
     for bom_row in fileio.read_tsv("bom"):
         if bom_row.get("harness") == "TRUE" and bom_row.get("design_exists") == "TRUE":
             system_utils.verify_harness_conductors_against_circuits_list(
@@ -161,8 +161,8 @@
     
     **Args:**
     - `harness_refdes` (str): Reference designator of the harness to check, such as ``"TEST-2"``.
-    - `post_harness_instances` (list): Rows of the post harness instances list, as returned
-      by ``fileio.read_tsv("post harness instances list")``. They are not changed.
+    - `post_harness_instances` (list): Rows of the post harness instances file, as returned
+      by ``fileio.read_tsv("post harness instances")``. They are not changed.
     
     **Raises:**
     - `HarnessDesignError`: If anything is wrong. It is a ``ValueError``. Its message has

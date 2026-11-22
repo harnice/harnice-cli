@@ -31,7 +31,7 @@
 - **Building the route:**
     - `end_all_segments_in_nodes`: gives every loose segment end a node.
     - `raise_on_duplicate_node_ids`: stops the build if two nodes share a name.
-    - `adopt_mating_connector_nodes`: renames the node where a harness connector plugs into a device to `<connector_group>.node`, turned to face the device.
+    - `adopt_device_nodes`: renames the node where a harness connector plugs into a device to `<connector_group>.node`, turned to face the device.
     - `ensure_nodes_exist`: lists the needed nodes that are missing.
     - `calculate_possible_sub_networks`: lists every route that reaches all the needed nodes. Empty means no route.
     - `find_network_with`: keeps the routes that contain a segment or node you name.
@@ -64,13 +64,13 @@
 ```mermaid
 stateDiagram-v2
     Load : [1] Read available.json<br>into memory as the<br><span style='color:red'>available network</span>. A<br>missing file gives an<br>empty available network.
-    ReloadContexts : [2] In the<br><span style='color:red'>available network</span>, drop<br>every node and segment<br>that is not gui, then add<br>the source system's mating<br>connectors and routed<br>segments again.
+    ReloadContexts : [2] In the<br><span style='color:red'>available network</span>, drop<br>every node and segment<br>that is not gui, then add<br>the source system's device<br>nodes and routed<br>segments again.
     SaveAvailable : [3] Write the<br><span style='color:red'>available network</span> to<br>available.json.
     CopyToChosen : [4] Read the whole<br><span style='color:red'>available network</span> and copy<br>it into a new<br><span style='color:cyan'>chosen network</span>.
-    AdoptMatingConnectors : [5] In the <span style='color:cyan'>chosen network</span>,<br>rename each node at a<br>harness connector's device<br>mating connector to<br>connector_group.node and<br>turn it to face the<br>device. The available<br>network keeps the old<br>name.
+    AdoptDeviceNodes : [5] In the <span style='color:cyan'>chosen network</span>,<br>rename each node at a<br>harness connector's device<br>node to<br>connector_group.node and<br>turn it to face the<br>device. The available<br>network keeps the old<br>name.
     NamesUnique : [6] Read the<br><span style='color:cyan'>chosen network</span>. Is every<br>node name unique?
     EndSegments : [7] In the <span style='color:cyan'>chosen network</span>,<br>give every segment end<br>that is not on a node a<br>new node. The available<br>network is not changed.
-    NextNeededNode : [8] Take the next needed<br>node from the<br><span style='color:yellow'>instances list</span>.
+    NextNeededNode : [8] Take the next needed<br>node from the<br><span style='color:yellow'>instances file</span>.
     AlreadyInChosen : [9] Read the<br><span style='color:cyan'>chosen network</span>. Does it<br>already have a node with<br>this name?
     PlaceNode : [10] Write the node to<br>both the <span style='color:red'>available network</span><br>and the <span style='color:cyan'>chosen network</span>, at<br>a random spot near the<br>other nodes of the chosen<br>network.
     NeededLeftToCheck : [11] Are any needed nodes<br>left to check?
@@ -91,8 +91,8 @@ stateDiagram-v2
     Load --> ReloadContexts : The available network<br>is in memory.
     ReloadContexts --> SaveAvailable : The available network<br>has fresh source<br>system items.
     SaveAvailable --> CopyToChosen : available.json matches<br>the available network.
-    CopyToChosen --> AdoptMatingConnectors : The chosen network has<br>every node and segment<br>of the available<br>network.
-    AdoptMatingConnectors --> NamesUnique : Connector nodes in the<br>chosen network have<br>their harness names.
+    CopyToChosen --> AdoptDeviceNodes : The chosen network has<br>every node and segment<br>of the available<br>network.
+    AdoptDeviceNodes --> NamesUnique : Connector nodes in the<br>chosen network have<br>their harness names.
     NamesUnique --> StopDuplicateNames : No. Two nodes share a<br>name.
     NamesUnique --> EndSegments : Yes.
     EndSegments --> NextNeededNode : Every segment in the<br>chosen network ends on<br>a node.
@@ -136,13 +136,13 @@ stateDiagram-v2
 | Block | State | What happens | What is written |
 | --- | --- | --- | --- |
 | 1 | **Load** | ``available_network.load()`` reads ``available.json``. A missing file is an empty network. | Nothing. |
-| 2 | **ReloadContexts** | ``keep_only_gui`` drops every node and segment that is not ``"gui"``. The source system's mating connector nodes and routed segments are added again, fresh, tagged ``"source physical model.step"``. | Nothing yet. |
+| 2 | **ReloadContexts** | ``keep_only_gui`` drops every node and segment that is not ``"gui"``. The source system's device nodes and routed segments are added again, fresh, tagged ``"source physical model.step"``. | Nothing yet. |
 | 3 | **SaveAvailable** | ``available_network.save`` writes the <span style='color:red'>available network</span>. | ``available.json`` |
 | 4 | **CopyToChosen** | The <span style='color:cyan'>chosen network</span> starts as a copy of the whole <span style='color:red'>available network</span>. | Nothing. |
-| 5 | **AdoptMatingConnectors** | A node named after the device mating connector a harness connector plugs into (``<device_side_refdes>.<device_side_connector_id>``), whatever its source of truth, becomes ``<connector_group>.node``, turned 180° to face the device. <span style='color:cyan'>Chosen network</span> only. | Nothing. |
+| 5 | **AdoptDeviceNodes** | A node named after the device node a harness connector plugs into (``<device_side_refdes>.<device_side_connector_id>``), whatever its source of truth, becomes ``<connector_group>.node``, turned 180° to face the device. <span style='color:cyan'>Chosen network</span> only. | Nothing. |
 | 6 | **NamesUnique** | ``raise_on_duplicate_node_ids`` reads the <span style='color:cyan'>chosen network</span>. Two nodes with one name, whatever their source of truth, stop the build. | Nothing. |
 | 7 | **EndSegments** | ``end_all_segments_in_nodes`` gives every free segment end a node. <span style='color:cyan'>Chosen network</span> only. | Nothing. |
-| 8 | **NextNeededNode** | First loop. Takes each needed node (an instance with ``item_type`` ``"node"``) from the <span style='color:yellow'>instances list</span>, in turn. | Nothing. |
+| 8 | **NextNeededNode** | First loop. Takes each needed node (an instance with ``item_type`` ``"node"``) from the <span style='color:yellow'>instances file</span>, in turn. | Nothing. |
 | 9 | **AlreadyInChosen** | Reads the <span style='color:cyan'>chosen network</span> to see whether it already has a node with that name. | Nothing. |
 | 10 | **PlaceNode** | Adds the missing node to both the <span style='color:red'>available network</span> and the <span style='color:cyan'>chosen network</span> as ``"gui"``, 6 to 18 inches from the average location of the chosen nodes, at a random angle in XY. | Nothing yet. |
 | 11 | **NeededLeftToCheck** | The first loop repeats until every needed node is checked. | Nothing. |
@@ -247,7 +247,7 @@ stateDiagram-v2
     
     Raises:
         ValueError: If parent coordinate system information is missing or invalid, or
-            if parent instances cannot be found in the instances list.
+            if parent instances cannot be found in the instances file.
 
 ??? info "`bundle_network_utils.move_node(input_network, node_id, direction=None, new_location=None, new_rotation=None, output_csys=None)`"
 
@@ -463,22 +463,22 @@ stateDiagram-v2
     - **input_network** — Network dict. A copy is returned; the input is not modified.
     - **segment_id** — ``segment_id`` to remove. A missing segment is not an error.
 
-??? info "`bundle_network_utils.adopt_mating_connector_nodes(input_network, flip=True, instances=None, replace_existing=True)`"
+??? info "`bundle_network_utils.adopt_device_nodes(input_network, flip=True, instance_rows=None, replace_existing=True)`"
 
-    Use this when a harness build's available network has a node at each device mating connector its harness connectors plug into, such as the nodes a system build writes from its physical model.
+    Use this when a harness build's available network has a node at each device node its harness connectors plug into, such as the nodes a system build writes from its physical model.
     
-    Turns the node at each device mating connector into the node of the harness connector that plugs into it.
+    Turns the network node that mates with each device node into the node of the harness connector that plugs into it.
     
-    In the physical model, a device has mating connectors. A system build
-    writes one available-network node at each placed mating connector, named
-    ``<device_refdes>.<mating_connector_id>``. For each ``harness_connector``
+    In the physical model, a device has nodes. A system build writes one
+    available-network node at each placed device node, named
+    ``<device_refdes>.<node_id>``. For each ``harness_connector``
     instance, the node named
     ``<device_side_refdes>.<device_side_connector_id>`` is renamed to
-    ``<connector_group>.node``. A node at a point shared by several mating
-    connectors (``{A.J1+B.J2}``) is matched by any of them. Location and
+    ``<connector_group>.node``. A node at a point shared by several device
+    nodes (``{A.J1+B.J2}``) is matched by any of them. Location and
     segments stay where they are.
     
-    A mating connector's +X points out of the device face. A harness connector's
+    A device node's +X points out of the device face. A harness connector's
     +X points from its cable side toward its mating face, into the device.
     With ``flip``, the node is turned 180° about its Z axis so a later
     ``move_node`` by ``output_offset(connector, "3d-mate")`` moves the node
@@ -488,18 +488,18 @@ stateDiagram-v2
     
     - **input_network** — Network dict. A copy is returned; the input is not modified.
     - **flip** — Turn each adopted node 180° about its own Z axis. Optional; defaults to ``True``.
-    - **instances** — Instance rows to read. Optional; defaults to ``instances_list.read()``.
-    - **replace_existing** — What to do when ``<connector_group>.node`` is already a different node. ``True`` (the default): the mating connector wins, with a warning; segment ends on that node move to the mating connector's location, and that node is dropped. ``False``: rename anyway and leave both nodes, so ``raise_on_duplicate_node_ids`` reports the clash.
+    - **instances** — Instance rows to read. Optional; defaults to ``instances.read()``.
+    - **replace_existing** — What to do when ``<connector_group>.node`` is already a different node. ``True`` (the default): the device node wins, with a warning; segment ends on that node move to the device node's location, and that node is dropped. ``False``: rename anyway and leave both nodes, so ``raise_on_duplicate_node_ids`` reports the clash.
     
     **Returns**
     
     A deep copy of ``input_network`` with the adopted nodes renamed and turned.
     
-    A connector with no node at its mating connector is skipped.
+    A connector with no network node at its device node is skipped.
 
 ??? info "`bundle_network_utils.connect_required_nodes(input_network, required_node_ids, rng=None)`"
 
-    Use this when a harness build needs every required node in the chosen network, connected, after the available network and any adopted mating connector nodes are in.
+    Use this when a harness build needs every required node in the chosen network, connected, after the available network and any adopted device nodes are in.
     
     Adds geometry for required nodes the network does not route to yet.
     
@@ -563,17 +563,17 @@ stateDiagram-v2
     
     - Verifies that each line or spline ends at the location of a node.
     - If two nodes share the same location and the same name, deletes one of them.
-    - Mating-connector nodes that share a location become one node. Its id is
-      ``{nodea+nodeb}``, with the connector ids in order, unless one of them
-      was renamed by ``adopt_mating_connector_nodes``: then it keeps that
-      name. A mating-connector node alone at its location is left as it is. A fasten record is
-      not consulted: only the locations matter. A node is a mating-connector
-      node when it carries ``mate`` or ``mates``.
+    - Nodes with mates that share a location become one node. Its id is
+      ``{nodea+nodeb}``, with the device node ids in order, unless one of them
+      was renamed by ``adopt_device_nodes``: then it keeps that
+      name. A node with mates alone at its location is left as it is. A fasten record is
+      not consulted: only the locations matter. A node has mates when it
+      carries ``mate`` or ``mates``.
     - If a segment endpoint has no matching node, creates one named `f"N{segment_id}A"` or `f"N{segment_id}B"` depending on which end is unmatched.
     
     **Errors**
     
-    - **Duplicate node:** raises `ValueError` if two nodes share the same location and they are not both mating-connector nodes.
+    - **Duplicate node:** raises `ValueError` if two nodes share the same location, unless both have mates.
     - **Duplicate segment:** raises `ValueError` if two segments share the same pair of endpoints.
     
     **Args**
@@ -591,8 +591,8 @@ stateDiagram-v2
     
     Raise ``ValueError`` when two nodes share a ``node_id``. The message
     names each duplicate and describes every copy: its ``source_of_truth``,
-    and, for a mating connector node that
-    ``adopt_mating_connector_nodes`` renamed, the name it has in the
+    and, for a node that
+    ``adopt_device_nodes`` renamed, the name it has in the
     available network. That tells you which copy to rename or delete there.
     
     **Args**

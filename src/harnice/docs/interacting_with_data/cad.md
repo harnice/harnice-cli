@@ -1,8 +1,8 @@
 # CAD
 
-A device build writes a solid. A system poses those solids and fastens their mate connectors. Distances in the model are inches. `body.step` and `assembly.step` are millimetres, which is what the viewer reads.
+A device build writes a solid. A system poses those solids and fastens their nodes. Distances in the model are inches. `body.step` and `assembly.step` are millimetres, which is what the viewer reads.
 
-The build writes the solid. The **physical model** page places mate connectors on it, and pastes a picture on a face. A pasted picture stays through the next build when that build attaches the same file, or when the macro that rewrites `body.step` is commented out.
+The build writes the solid. The **physical model** page places nodes on it, and pastes a picture on a face. A pasted picture stays through the next build when that build attaches the same file, or when the macro that rewrites `body.step` is commented out.
 
 ---
 
@@ -32,7 +32,7 @@ build_utils.run_macro(
 )
 ```
 
-This macro writes no mate connectors. Place those on the physical model page, or add them with `cad.mate` in your own script.
+This macro writes no nodes. Place those on the physical model page, or add them with `cad.node` in your own script.
 
 ### Rack chassis
 
@@ -40,7 +40,7 @@ This macro writes no mate connectors. Place those on the physical model page, or
 
 The ears are 19 inches wide and 1/16 inch thick. The chassis behind them is 17 inches wide. A depth shallower than the ear is only that plate. Height is `u × 1.75` inches, starting at z = 0.
 
-Each unit gets a mate connector on the faceplate, centered on that unit. `F1` is the bottom unit, at `[0, 0, 0.875]` for a full unit, with gamma −90 so the mate's +X points out of the front. Those mates have `source` `build`, so the next build places them again.
+Each unit gets a node on the faceplate, centered on that unit. `F1` is the bottom unit, at `[0, 0, 0.875]` for a full unit, with gamma −90 so the node's +X points out of the front. Those nodes have `source` `build`, so the next build places them again.
 
 ```python
 import os
@@ -64,7 +64,7 @@ build_utils.run_macro(
 
 `depth` and `units` are separate arguments, not a `params` dict. The front of the rack is the model's front face, y = 0. The shell is 21 inches wide (19 plus 1 inch of wall on each side) and `units × 1.75` tall plus 1 inch of wall on the top and the bottom. It extends along +Y by `depth`. A 17 inch wide opening, exactly `units × 1.75` tall, is cut through that depth. The front and the back are both open.
 
-The opening starts 1 inch above z = 0. `F1` is the center of the bottom unit on the front face, so a full unit puts it at `[0, 0, 1.875]`, with gamma −90 so its +X points out the front and +Z points up. `B1` is the center of that unit on the back, at y = depth, with gamma 90 so its +X points out the back and +Z still points up. Both are `build` mates.
+The opening starts 1 inch above z = 0. `F1` is the center of the bottom unit on the front face, so a full unit puts it at `[0, 0, 1.875]`, with gamma −90 so its +X points out the front and +Z points up. `B1` is the center of that unit on the back, at y = depth, with gamma 90 so its +X points out the back and +Z still points up. Both are `build` nodes.
 
 This macro takes no `images` argument. Each run replaces `body.step`. Comment it out after the enclosure is the size you want if you paste face pictures. Leaving the call in `build.py` drops those links on the next run. See [Face pictures](#face-pictures).
 
@@ -120,13 +120,13 @@ The viewer paints six faces. Each picture covers the solid on that side of the b
 
 A rectangular body grows along +Y from y = 0, so its sketch surface `front` is the viewer's front face. A rack chassis faceplate and a rack enclosure faceplate are both y = 0, so that face is the viewer's front.
 
-A mate connector uses the same pose as a harness 3D node: location `[x, y, z]` in inches, and `alpha`, `beta`, `gamma` in degrees. The rotation is `R = Rx(α) · Ry(β) · Rz(γ)`. Angles 0 leave the mate frame aligned with the device frame.
+A node uses the same pose as a harness 3D node: location `[x, y, z]` in inches, and `alpha`, `beta`, `gamma` in degrees. The rotation is `R = Rx(α) · Ry(β) · Rz(γ)`. Angles 0 leave the node frame aligned with the device frame.
 
 ---
 
-## Mate connectors
+## Nodes
 
-Mates are stored in `fileio.path("attributes")` (`attributes.json`) under `mate_connectors`. Other keys in that file stay.
+Nodes are stored in `fileio.path("attributes")` (`attributes.json`) under `nodes`. Other keys in that file stay.
 
 ```json
 {
@@ -141,16 +141,16 @@ Mates are stored in `fileio.path("attributes")` (`attributes.json`) under `mate_
 
 `source` is `build` or `gui`. The physical model page shows it and does not edit it.
 
-- A build starts by removing every saved mate whose `source` is `build`. A mate whose `source` is `gui` stays, with the same pose.
-- `cad.mate` marks that mate `build`. The page can select it and cannot move it.
-- The build script then adds this run's build mates. A build mate the script does not add is already gone.
-- A mate saved without `source` is `build` when its id is `U` plus digits, and `gui` otherwise. A `U` id with no `source` is removed at the start of the next build, the same as any other build mate.
+- A build starts by removing every saved node whose `source` is `build`. A node whose `source` is `gui` stays, with the same pose.
+- `cad.node` marks that node `build`. The page can select it and cannot move it.
+- The build script then adds this run's build nodes. A build node the script does not add is already gone.
+- A node saved without `source` is `build` when its id is `U` plus digits, and `gui` otherwise. A `U` id with no `source` is removed at the start of the next build, the same as any other build node.
 
-Every `connector_id` on the signals list needs a mate with that same id. The build adds a missing one at the origin with `source` `gui`, and that writes `mate_connectors` when the key is absent. A device with no signals-list connectors is left unchanged. The physical model page reads those mates. It does not add them. Those ids stay tied to the signals list. Other mates can be added, renamed, and deleted.
+Every `connector_id` on the signals list needs a node with that same id. The build adds a missing one at the origin with `source` `gui`, and that writes `nodes` when the key is absent. A device with no signals-list connectors is left unchanged. The physical model page reads those nodes. It does not add them. Those ids stay tied to the signals list. Other nodes can be added, renamed, and deleted.
 
-The shipped macros that write mates call `cad.keep_gui_mates` before `cad.save_mates`. That copies saved `gui` mates this run did not place. A mate this run placed keeps that pose. A custom script that calls `cad.save_mates` does the same. A `save_mates` that skips `keep_gui_mates` replaces the list, and the page poses are gone.
+The shipped macros that write nodes call `cad.keep_gui_nodes` before `cad.save_nodes`. That copies saved `gui` nodes this run did not place. A node this run placed keeps that pose. A custom script that calls `cad.save_nodes` does the same. A `save_nodes` that skips `keep_gui_nodes` replaces the list, and the page poses are gone.
 
-On the device page, **Selection filter** chooses whether a click can select the solid or a mate connector. Select a mate this page owns and drag its triad, or type the numbers. Each of those selected mates has a triad, and dragging one moves every selected mate this page owns. A mate the last build placed can be selected and has no triad. The properties card edits the id and, for a mate this page owns, the pose. An id another mate already has is not applied. The field turns red, and a dashed line runs from the top right of the view to that mate while the field shows that id. Location source of truth is the text of who placed it. A signals-list connector id cannot be renamed or deleted. **Add mate connector** creates another mate at the origin.
+On the device page, **Selection filter** chooses whether a click can select the solid or a node. Select a node this page owns and drag its triad, or type the numbers. Each of those selected nodes has a triad, and dragging one moves every selected node this page owns. A node the last build placed can be selected and has no triad. The properties card edits the id and, for a node this page owns, the pose. An id another node already has is not applied. The field turns red, and a dashed line runs from the top right of the view to that node while the field shows that id. Location source of truth is the text of who placed it. A signals-list connector id cannot be renamed or deleted. **Add node** creates another node at the origin.
 
 ---
 
@@ -166,13 +166,13 @@ Both macros name all six faces the page paints: `front`, `back`, `left`, `right`
 
 `build_rackmount_enclosure` and `build_physical_model_from_step` take no `images` argument. Each run replaces `body.step`, so a pasted face link is gone afterward. After the solid is the one you want, comment out that `run_macro`. Later builds leave `body.step` in place, and pastes stay.
 
-A custom script does the same. Call `cad.attach_png` for each face that should survive `cad.save_step`. `cad.keep_gui_mates` keeps mate poses. It does not keep face pictures.
+A custom script does the same. Call `cad.attach_png` for each face that should survive `cad.save_step`. `cad.keep_gui_nodes` keeps node poses. It does not keep face pictures.
 
 ---
 
 ## A solid that is not one of the macros
 
-Sketch a closed profile, extrude it, save the STEP file, and save mates if this script owns any.
+Sketch a closed profile, extrude it, save the STEP file, and save nodes if this script owns any.
 
 ```python
 import os
@@ -199,18 +199,18 @@ cad.attach_png(
 )
 cad.save_step(model, fileio.path("body"))
 
-cad.mate(model, "J1", [0, 0, 0])
+cad.node(model, "J1", [0, 0, 0])
 saved = physical_body.load_body(fileio.path("attributes"))
 if saved:
-    cad.keep_gui_mates(model, saved["mate_connectors"])
-cad.save_mates(model, fileio.path("attributes"))
+    cad.keep_gui_nodes(model, saved["nodes"])
+cad.save_nodes(model, fileio.path("attributes"))
 ```
 
 `extrude` returns a body. `cad.boolean_subtract(tools, targets)` cuts tool bodies out of target bodies. Both have to be rectangular prisms, axis-aligned boxes. Targets are updated in place. Tools are removed from the model they were extruded onto. A body cannot be both a tool and a target.
 
 `extrude` names the far face `"{uuid}-end"` and each side `"{uuid}-{start}-{end}"` from the sketch edge. `attach_png` and a later `extrude` use those ids. A surface uuid and a vertex name cannot contain a space or `*/`. The sketch is one closed loop of at least three vertices, and every vertex is on that loop.
 
-`cad.save_mates` raises when the model has no mates. `cad.save_step` raises when the model has no solid.
+`cad.save_nodes` raises when the model has no nodes. `cad.save_step` raises when the model has no solid.
 
 ---
 
@@ -226,12 +226,12 @@ These names are on the `cad` module.
 | `cad.boolean_subtract(tools, targets)` | Cuts tool bodies out of target bodies. Each argument is a body or a list of bodies. Both are rectangular prisms. |
 | `cad.attach_png(model, uuid, filepath, orientation)` | Stores an image path and an orientation, in degrees, on a surface. The file has to exist. |
 | `cad.save_step(model, path)` | Writes the solids. Image links are comments in that file, only for images attached on this run. |
-| `cad.mate(model, uuid, location, alpha=0, beta=0, gamma=0, source="build")` | Adds a mate connector and marks it `build`. `location` is `[x, y, z]` inches. Passing `gui` still marks it `build`. |
-| `cad.keep_gui_mates(model, saved)` | Copies saved `gui` mates this run did not place. A mate already on the model keeps its pose. |
-| `cad.save_mates(model, path)` | Writes this model's mates into `attributes.json`. |
+| `cad.node(model, uuid, location, alpha=0, beta=0, gamma=0, source="build")` | Adds a node and marks it `build`. `location` is `[x, y, z]` inches. Passing `gui` still marks it `build`. |
+| `cad.keep_gui_nodes(model, saved)` | Copies saved `gui` nodes this run did not place. A node already on the model keeps its pose. |
+| `cad.save_nodes(model, path)` | Writes this model's nodes into `attributes.json`. |
 | `cad.import_step(source, destination)` | Copies a STEP file. The copy is not a model. |
 
-`physical_body.load_body(path)` reads `mate_connectors` from an attributes file. It returns `None` when that key is absent. `physical_body.save_mates(mates, path)` writes the key and leaves other attributes in place.
+`physical_body.load_body(path)` reads `nodes` from an attributes file. It returns `None` when that key is absent. `physical_body.save_nodes(nodes, path)` writes the key and leaves other attributes in place.
 
 ---
 
@@ -241,15 +241,15 @@ Open **physical model** on the system. Every placed device that has `body.step` 
 
 Poses, fasten mates, and grounded devices are stored in `physical.json` (`fileio.path("physical assembly")`). The page rewrites `assembly.step` (`fileio.path("assembly")`) from that file. Edit the page. Leave `assembly.step` to the page. The next time the page opens, it leaves a device that no longer has a body out of the assembly, places a new body, solves the mates it can, and writes the STEP file again.
 
-A fasten whose device or mate connector is gone stays in `physical.json`. The list flags it `could not solve, device MIC-1 not found` or `mate connector J1 of device MIC-1 not found`. The pose of each device that fasten names is kept. When that refdes and mate connector are both back, the next open solves the fasten and the moving device takes that pose.
+A fasten whose device or node is gone stays in `physical.json`. The list flags it `could not solve, device MIC-1 not found` or `node J1 of device MIC-1 not found`. The pose of each device that fasten names is kept. When that refdes and node are both back, the next open solves the fasten and the moving device takes that pose.
 
 A new body is placed 24 inches further along +X than the bodies already there.
 
 ### Place
 
-Click a device or a mate connector to add it to the selection. Shift-click removes it. Drag a device's triad to move it, or type the pose. **Fix** grounds the selected devices: the pose stays put, and dragging the triad does nothing. **Fix** again releases them.
+Click a device or a node to add it to the selection. Shift-click removes it. Drag a device's triad to move it, or type the pose. **Fix** grounds the selected devices: the pose stays put, and dragging the triad does nothing. **Fix** again releases them.
 
-**Mate** fastens two connectors. Pick one mate connector on each of two devices. The card asks which device moves onto the other. The device that moves is `b` in `physical.json`. The device that stays is `a`. **Face to face** turns the fixed connector's target 180° about its Z axis, so the two X axes point opposite ways and the parts sit face to face. A mating connector's +X points out of its device face. Without that, the moving connector occupies the same frame as the one it fastens to.
+**Mate** fastens two nodes. Pick one node on each of two devices. The card asks which device moves onto the other. The device that moves is `b` in `physical.json`. The device that stays is `a`. **Face to face** turns the fixed node's target 180° about its Z axis, so the two X axes point opposite ways and the parts sit face to face. A device node's +X points out of its device face. Without that, the moving node occupies the same frame as the one it fastens to.
 
 A device can be the moving side of one mate. A grounded device cannot be the one that moves. A chain is solved from the grounded device outward: a device moves only after the device it fastens to has been placed. A cycle is rejected. **de-mate** on the card removes the constraint that holds that device.
 
@@ -270,7 +270,7 @@ A device can be the moving side of one mate. A grounded device cannot be the one
 }
 ```
 
-`placements` are inches and the same ZYX Euler angles as a device mate. After a fasten, the moving device's placement is the solved pose. The mate is the constraint. The next open solves it again.
+`placements` are inches and the same ZYX Euler angles as a device node. After a fasten, the moving device's placement is the solved pose. The mate is the constraint. The next open solves it again.
 
 The **Context** menu shows a STEP file dropped in the system's `contexts/` folder. That file is a reference in the viewport. It is not a device in the assembly.
 

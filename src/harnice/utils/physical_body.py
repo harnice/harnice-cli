@@ -1,18 +1,18 @@
-"""Device mate connectors, and the image links stored on a body STEP file.
+"""Device nodes, and the image links stored on a body STEP file.
 
 The solid is ``fileio.path("body")`` (body.step), written by a macro through
-``cad``. Mates stay in ``fileio.path("attributes")`` (attributes.json), under
-``mate_connectors``: location [x, y, z] inches, ZYX Euler degrees
+``cad``. Nodes stay in ``fileio.path("attributes")`` (attributes.json), under
+``nodes``: location [x, y, z] inches, ZYX Euler degrees
 (R = Rx(alpha) · Ry(beta) · Rz(gamma)), and ``source`` ``build`` or ``gui``.
-A build mate is placed again on the next build. A gui mate keeps its pose.
+A build node is placed again on the next build. A gui node keeps its pose.
 Other attributes in that file are kept.
 
-A part has no ``mate_connectors``. Its mates are the ``csys_children`` in
+A part has no ``nodes``. Its nodes are the ``csys_children`` in
 attributes.json that give all six degrees of freedom: ``x``, ``y``, ``z``
 inches and ``rx``, ``ry``, ``rz`` degrees (or ``alpha``, ``beta``, ``gamma``),
 the same pose ``bundle_network_utils`` reads. Children without a full pose,
 such as flagnote positions, are drawing-only. The console shows a part's
-mates read only.
+nodes read only.
 """
 
 import json
@@ -129,8 +129,8 @@ def _panel_on_plane(box, points, axis, at, free):
 
 
 def empty_body():
-    """Mates file used until the page saves one. The solid comes from the body file."""
-    return {"mate_connectors": []}
+    """Nodes file used until the page saves one. The solid comes from the body file."""
+    return {"nodes": []}
 
 
 def normalize_body(data):
@@ -147,51 +147,51 @@ def normalize_body(data):
             raise ValueError(f"{label} must be a finite number")
         return got
 
-    def mate_source(mate_id, raw):
+    def node_source(node_id, raw):
         if raw in (None, ""):
-            if len(mate_id) > 1 and mate_id[0] == "U" and mate_id[1:].isdigit():
+            if len(node_id) > 1 and node_id[0] == "U" and node_id[1:].isdigit():
                 return "build"
             return "gui"
         if raw not in ("build", "gui"):
-            raise ValueError("mate source must be build or gui")
+            raise ValueError("node source must be build or gui")
         return raw
 
     if not isinstance(data, dict):
         raise ValueError("body must be a JSON object")
 
-    raw_mates = data.get("mate_connectors")
-    if raw_mates is None:
-        raw_mates = []
-    if not isinstance(raw_mates, list):
-        raise ValueError("mate_connectors must be a list")
-    mates = []
+    raw_nodes = data.get("nodes")
+    if raw_nodes is None:
+        raw_nodes = []
+    if not isinstance(raw_nodes, list):
+        raise ValueError("nodes must be a list")
+    nodes = []
     seen = set()
-    for mate in raw_mates:
-        if not isinstance(mate, dict):
-            raise ValueError("each mate connector must be an object")
-        mate_id = (mate.get("id") or "").strip()
-        if not mate_id:
-            raise ValueError("a mate connector needs an id")
-        if mate_id in seen:
-            raise ValueError(f"duplicate mate connector id: {mate_id}")
-        seen.add(mate_id)
-        location = mate.get("location")
+    for node in raw_nodes:
+        if not isinstance(node, dict):
+            raise ValueError("each node must be an object")
+        node_id = (node.get("id") or "").strip()
+        if not node_id:
+            raise ValueError("a node needs an id")
+        if node_id in seen:
+            raise ValueError(f"duplicate node id: {node_id}")
+        seen.add(node_id)
+        location = node.get("location")
         if not isinstance(location, (list, tuple)) or len(location) != 3:
-            raise ValueError("mate location must be [x, y, z]")
-        mates.append({
-            "id": mate_id,
+            raise ValueError("node location must be [x, y, z]")
+        nodes.append({
+            "id": node_id,
             "location": [number("location", item) for item in location],
-            "alpha": number("alpha", 0 if mate.get("alpha") in (None, "") else mate.get("alpha")),
-            "beta": number("beta", 0 if mate.get("beta") in (None, "") else mate.get("beta")),
-            "gamma": number("gamma", 0 if mate.get("gamma") in (None, "") else mate.get("gamma")),
-            "source": mate_source(mate_id, mate.get("source")),
+            "alpha": number("alpha", 0 if node.get("alpha") in (None, "") else node.get("alpha")),
+            "beta": number("beta", 0 if node.get("beta") in (None, "") else node.get("beta")),
+            "gamma": number("gamma", 0 if node.get("gamma") in (None, "") else node.get("gamma")),
+            "source": node_source(node_id, node.get("source")),
         })
 
-    return {"mate_connectors": mates}
+    return {"nodes": nodes}
 
 
 def load_body(path=None):
-    """Read mate_connectors from attributes.json. None when that key is absent."""
+    """Read nodes from attributes.json. None when that key is absent."""
     path = path or fileio.path("attributes")
     if not os.path.isfile(path):
         return None
@@ -200,7 +200,7 @@ def load_body(path=None):
             data = json.load(handle)
     except json.JSONDecodeError as exc:
         raise ValueError(f"attributes.json could not be read: {exc}") from exc
-    if not isinstance(data, dict) or "mate_connectors" not in data:
+    if not isinstance(data, dict) or "nodes" not in data:
         return None
     return normalize_body(data)
 
@@ -230,12 +230,12 @@ def _write_attributes(path, data):
     os.replace(temporary, path)
 
 
-def save_mates(mates, path=None):
-    """Store mate connectors on attributes.json. Other keys in the file stay."""
+def save_nodes(nodes, path=None):
+    """Store nodes on attributes.json. Other keys in the file stay."""
     path = path or fileio.path("attributes")
-    body = normalize_body({"mate_connectors": mates})
+    body = normalize_body({"nodes": nodes})
     data = _read_attributes(path)
-    data["mate_connectors"] = body["mate_connectors"]
+    data["nodes"] = body["nodes"]
     _write_attributes(path, data)
 
 
@@ -268,15 +268,15 @@ def _csys_children(data):
     return children
 
 
-def load_csys_mates(path=None):
-    """A part's 6-DOF csys children as mate connectors, in file order."""
+def load_csys_nodes(path=None):
+    """A part's 6-DOF csys children as nodes, in file order."""
     path = path or fileio.path("attributes")
-    mates = []
+    nodes = []
     for name, child in _csys_children(_read_attributes(path)).items():
         if not csys_child_is_3d(child):
             continue
         rotation = _csys_rotation_keys(child)
-        mates.append({
+        nodes.append({
             "id": name,
             "location": [child["x"], child["y"], child["z"]],
             "alpha": child[rotation[0]],
@@ -284,42 +284,42 @@ def load_csys_mates(path=None):
             "gamma": child[rotation[2]],
             "source": "gui",
         })
-    return normalize_body({"mate_connectors": mates})["mate_connectors"]
+    return normalize_body({"nodes": nodes})["nodes"]
 
 
-def drop_build_mates():
-    """Remove saved build mates at the start of a build.
+def drop_build_nodes():
+    """Remove saved build nodes at the start of a build.
 
-    Page mates stay, with the same pose. The build script then adds the
-    build mates for this run. A build mate the script does not add is gone.
+    Page nodes stay, with the same pose. The build script then adds the
+    build nodes for this run. A build node the script does not add is gone.
     """
     body = load_body()
     if not body:
         return
     kept = []
-    for mate in body["mate_connectors"]:
-        if mate["source"] != "build":
-            kept.append(mate)
-    if len(kept) == len(body["mate_connectors"]):
+    for node in body["nodes"]:
+        if node["source"] != "build":
+            kept.append(node)
+    if len(kept) == len(body["nodes"]):
         return
-    save_mates(kept)
+    save_nodes(kept)
 
 
-def require_saved_mates():
-    """Give every signals-list connector a mate.
+def require_saved_nodes():
+    """Give every signals-list connector a node.
 
     A missing one is added at the origin with source gui, and that writes
-    mate_connectors when attributes.json does not have the key yet. A device
+    nodes when attributes.json does not have the key yet. A device
     with no signals-list connectors is left unchanged. The physical model
-    page reads the mates this saved. It does not add them.
+    page reads the nodes this saved. It does not add them.
     """
     try:
         needed = signals_list.unique_connector_ids()
     except FileNotFoundError:
         return
     body = load_body()
-    mates = list(body["mate_connectors"]) if body else []
-    have = {mate["id"] for mate in mates}
+    nodes = list(body["nodes"]) if body else []
+    have = {node["id"] for node in nodes}
     missing = []
     for connector_id in needed:
         if connector_id not in have:
@@ -327,7 +327,7 @@ def require_saved_mates():
     if not missing:
         return
     for connector_id in missing:
-        mates.append({
+        nodes.append({
             "id": connector_id,
             "location": [0.0, 0.0, 0.0],
             "alpha": 0.0,
@@ -335,7 +335,7 @@ def require_saved_mates():
             "gamma": 0.0,
             "source": "gui",
         })
-    save_mates(mates)
+    save_nodes(nodes)
 
 
 _LINK = "harnice-body-image "

@@ -60,7 +60,7 @@
     
     Finds the instance name at a specific port number in a circuit.
     
-    Searches the instances list for an instance that matches both the `circuit_id`
+    Searches the instances file for an instance that matches both the `circuit_id`
     and `circuit_port_number`. The comparison is done after stripping whitespace
     and converting to strings.
     

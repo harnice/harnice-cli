@@ -41,9 +41,9 @@
     
     # After assigning parts to instances, import them into this harness's file tree.
     
-    instances_list.raise_error_on_unassigned_connectors()
+    instances.raise_error_on_unassigned_connectors()
     
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("item_type") in ["harness_connector", "backshell"]:
             library_utils.pull(instance)
     
@@ -65,14 +65,13 @@
     # Drop every node and segment whose source of truth is not "gui", then
     # load them again, fresh from their contexts. Today the only context with
     # nodes and segments is the source system's physical model: a node at each
-    # mating connector ("<device_refdes>.<mating_connector_id>") and each segment
-    # routed there.
+    # device node ("<device_refdes>.<node_id>") and each segment routed there.
     available = available_network.keep_only_gui(available)
-    for mating_connector in physical_assembly.list_mating_connectors(rev_history.info()):
+    for device_node in physical_assembly.list_device_nodes(rev_history.info()):
         # To leave one out, skip it here, for example:
-        # if mating_connector["node_id"].startswith("RACK-2."):
+        # if device_node["node_id"].startswith("RACK-2."):
         #     continue
-        available["nodes"].append(mating_connector)
+        available["nodes"].append(device_node)
     for segment in physical_assembly.list_segments(rev_history.info()):
         # To leave one out, skip it here, for example:
         # if segment["segment_id"] == "S1":
@@ -83,11 +82,11 @@
     # The chosen network starts as a copy of the whole available network.
     chosen = copy.deepcopy(available)
     
-    # A node named after the device mating connector a harness connector plugs
+    # A node named after the device node a harness connector plugs
     # into ("<device_side_refdes>.<device_side_connector_id>"), whatever its
     # source of truth, becomes that connector's "<connector_group>.node", turned
     # 180 degrees to face the device.
-    chosen = bundle_network_utils.adopt_mating_connector_nodes(chosen, replace_existing=False)
+    chosen = bundle_network_utils.adopt_device_nodes(chosen, replace_existing=False)
     
     # Two nodes with the same name, whatever their source of truth, is an error.
     bundle_network_utils.raise_on_duplicate_node_ids(chosen)
@@ -97,7 +96,7 @@
     
     # Gather the collection of all instances with item_type == node
     needed_nodes = []
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("item_type") == "node":
             name = instance.get("instance_name")
             if name not in needed_nodes:
@@ -158,7 +157,7 @@
         # network yet, add a "hub" node first, at the average location of the
         # needed nodes, to both networks. Its source of truth is "gui".
         connector_count = 0
-        for instance in instances_list.read():
+        for instance in instances.read():
             if instance.get("item_type") == "harness_connector":
                 connector_count += 1
         if "hub" not in node_by_id and connector_count > 3 and len(available["segments"]) == 0:
@@ -297,13 +296,13 @@
     # )
     
     # Move chosen nodes around to keep the mating faces of the connectors at the same position as available based on the size of the assigned parts
-    for instance in instances_list.read():
+    for instance in instances.read():
         group = instance.get("connector_group")
         node_id = f"{group}.node"
         if instance.get("item_type") == "backshell":
             bundle_network = bundle_network_utils.clock_backshell(bundle_network, group)
         elif instance.get("item_type") == "harness_connector": # if it's a connector that has no backshell, move chosen node to the connector
-            if instances_list.instance_in_connector_group_with_item_type( # backshell-doesn't-exist check
+            if instances.instance_in_connector_group_with_item_type( # backshell-doesn't-exist check
                 instance.get("connector_group"), "backshell"
             ):
                 continue
@@ -331,7 +330,7 @@
     # Process usable cable recommendations from the system. Recommendations are
     # optional, so incomplete or stale values should not make a new harness fail.
     cable_recommendations = []
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("item_type") != "conductor":
             continue
     
@@ -406,17 +405,17 @@
     # ===========================================================================
     #                  CALCULATE SEGMENT BUNDLE DIAMETERS
     # ===========================================================================
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("item_type") == "segment":
             cable_utils.calculate_bundle_diameter(instance.get("instance_name"))
     
     # ===========================================================================
     #                   ASSIGN BOM LINE NUMBERS
     # ===========================================================================
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("item_type") in ["harness_connector", "cable", "backshell"]:
-            instances_list.modify(instance.get("instance_name"), {"bom_line_number": True})
-    instances_list.assign_bom_line_numbers()
+            instances.modify(instance.get("instance_name"), {"bom_line_number": True})
+    instances.assign_bom_line_numbers()
     
     # ===========================================================================
     #                  ADD BUILD NOTES
@@ -425,7 +424,7 @@
         if rev_history._revs_equivalent(rev_row.get("rev"), state.rev):
             note_utils.make_rev_history_notes(rev_row)
     
-    for instance in instances_list.read():
+    for instance in instances.read():
         for note in note_utils.get_lib_build_notes(instance):
             note_utils.new_note(
                 "build_note", note, affectedinstances=[instance.get("instance_name")]
@@ -451,15 +450,15 @@
     # ===========================================================================
     #                  PUT TOGETHER FORMBOARD SVG INSTANCE CONTENT
     # ===========================================================================
-    instances = instances_list.read()
+    instance_rows = instances.read()
     note_instances = []
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("item_type") == "note":
             note_instances.append(note_utils.parse_note_instance(instance))
     
     formboard_overview_instances = []
     formboard_detail_instances = []
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("item_type") not in [
             "harness_connector",
             "backshell",
@@ -525,7 +524,7 @@
     # ===========================================================================
     #                  GENERATE OUTPUTS
     # ===========================================================================
-    instances = instances_list.read()
+    instance_rows = instances.read()
     scales = {"A": 0.25, "B": 0.3, "C": 1}
     
     # Store the default trace layout styles into a variable to be used later when
@@ -538,7 +537,7 @@
         # Bill of materials. Each BOM line gets a total row. An instance listed
         # in bom_disclosure also gets its own row under it, with one column per key.
         bom_disclosure = {}
-        for instance in instances_list.read():
+        for instance in instances.read():
             if instance.get("item_type") == "cable" and instance.get("length"):
                 bom_disclosure[instance.get("instance_name")] = {
                     "Length with margin": float(instance.get("length")) + 12,
@@ -610,7 +609,7 @@
             "macros/harness_artifacts",
             "https://github.com/harnice/harnice-general-library",
             artifact_id="circuitviz-1",
-            input_instances=instances_list.read(),
+            input_instances=instances.read(),
         )
         build_utils.run_macro(
             "revision_history_table",
@@ -620,7 +619,7 @@
         )
     
         build_notes_list_instances = []
-        for instance in instances_list.read():
+        for instance in instances.read():
             if (
                 instance.get("item_type") == "note"
                 and instance.get("note_type") == "build_note"
@@ -639,7 +638,7 @@
             "macros/harness_artifacts",
             "https://github.com/harnice/harnice-general-library",
             artifact_id="wirelist-1",
-            input_instances=instances_list.read(),
+            input_instances=instances.read(),
         )
         build_utils.run_macro(
             "harness_step_builder",
@@ -647,7 +646,7 @@
             "https://github.com/harnice/harnice-general-library",
             artifact_id="harness-step-1",
             chosen_network=bundle_network,
-            input_instances=instances_list.read(),
+            input_instances=instances.read(),
         )
         # Each run_macro call is one PDF drawing (switch instances in the console to edit layout).
         # page_setup is the list of pages; edit it here, not in the PDF editor.

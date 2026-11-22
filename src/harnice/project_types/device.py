@@ -777,7 +777,7 @@ def build(verbose=True, configuration=None):
     script_ns = None
     library_history.new()
     from harnice.utils import physical_body
-    physical_body.drop_build_mates()
+    physical_body.drop_build_nodes()
 
     if os.path.exists(fileio.path("build instructions")):
         init_globals = {"configuration": configuration}
@@ -792,5 +792,5 @@ def build(verbose=True, configuration=None):
     _validate_signals_list(verbose)
     _validate_svg_symbol()
     _validate_config_yaml()
-    physical_body.require_saved_mates()
+    physical_body.require_saved_nodes()
     return script_ns

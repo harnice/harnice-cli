@@ -41,7 +41,7 @@
     adds 180° to each heading, so A is left of B, or above B when the
     segment is vertical.
     
-    On the instances list, each node receives ``2d_translate`` ``{x, y}``,
+    On the instances file, each node receives ``2d_translate`` ``{x, y}``,
     parent ``origin`` / ``origin``, ``absolute_rotation``, and
     ``3d_translate`` from the network node. A node id with no instance is
     created as ``item_type`` ``"node"``. Each segment is created or updated

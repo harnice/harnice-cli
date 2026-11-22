@@ -1,5 +1,5 @@
 from harnice import fileio
-from harnice.lists import instances_list
+from harnice.lists import instances
 from harnice.utils import library_utils
 import os
 
@@ -26,13 +26,13 @@ def end_ports_of_circuit(circuit_id):
         dict if not found.
     """
 
-    instances = instances_list.read()
+    instance_rows = instances.read()
 
     # find the highest port number in the circuit. instances with no port number span
     # the circuit rather than sitting at a port on it (the circuit itself, and the
     # conductors and cables assigned along it), so they are never an end.
     max_port_number = 0
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("circuit_id") != circuit_id:
             continue
         if instance.get("circuit_port_number") == "":
@@ -43,7 +43,7 @@ def end_ports_of_circuit(circuit_id):
 
     zero_port_instance = {}
     max_port_instance = {}
-    for instance in instances:
+    for instance in instance_rows:
         if str(instance.get("circuit_id")) == str(circuit_id):
             if str(instance.get("circuit_port_number")) == str(0):
                 zero_port_instance = instance
@@ -71,8 +71,8 @@ def squeeze_instance_between_ports_in_circuit(
         instances at this port number or higher will have their port numbers
         incremented by 1.
     """
-    instances = instances_list.read()
-    for instance in instances:
+    instance_rows = instances.read()
+    for instance in instance_rows:
         if instance.get("instance_name") == instance_name:
             continue
         if instance.get("circuit_id") == circuit_id:
@@ -82,13 +82,13 @@ def squeeze_instance_between_ports_in_circuit(
             if int(instance.get("circuit_port_number")) < new_circuit_port_number:
                 continue
             else:
-                instances_list.modify(
+                instances.modify(
                     instance.get("instance_name"),
                     {"circuit_port_number": int(old_port_number) + 1},
                 )
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("instance_name") == instance_name:
-            instances_list.modify(
+            instances.modify(
                 instance_name,
                 {
                     "circuit_id": circuit_id,
@@ -113,17 +113,17 @@ def instances_of_circuit(circuit_id):
     **Returns:**
     - `list`: List of instance dictionaries, sorted by `circuit_port_number` in ascending order.
     """
-    instances = []
-    for instance in instances_list.read():
+    instance_rows = []
+    for instance in instances.read():
         if instance.get("circuit_id") == circuit_id:
             if instance.get("item_type") == "circuit":
                 continue
-            instances.append(instance)
+            instance_rows.append(instance)
 
     # sort numerically by circuit_port_number, treating missing as large number
-    instances.sort(key=lambda x: int(x.get("circuit_port_number") or 999999))
+    instance_rows.sort(key=lambda x: int(x.get("circuit_port_number") or 999999))
 
-    return instances
+    return instance_rows
 
 
 def instance_of_circuit_port_number(circuit_id, circuit_port_number):
@@ -132,7 +132,7 @@ def instance_of_circuit_port_number(circuit_id, circuit_port_number):
 
     Finds the instance name at a specific port number in a circuit.
 
-    Searches the instances list for an instance that matches both the `circuit_id`
+    Searches the instances file for an instance that matches both the `circuit_id`
     and `circuit_port_number`. The comparison is done after stripping whitespace
     and converting to strings.
 
@@ -152,7 +152,7 @@ def instance_of_circuit_port_number(circuit_id, circuit_port_number):
     if circuit_port_number in ["", None]:
         raise ValueError("Circuit port number is blank")
 
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("circuit_id").strip() == str(circuit_id).strip():
             if (
                 instance.get("circuit_port_number").strip()
@@ -184,7 +184,7 @@ def circuit_instance_of_instance(instance_name):
     - `ValueError`: If the circuit instance cannot be found for the given instance.
     """
     circuit_instance_name = ""
-    instance_rows = instances_list.read()
+    instance_rows = instances.read()
     for instance in instance_rows:
         if instance.get("instance_name") == instance_name:
             circuit_instance_name = instance.get("circuit_id")
@@ -236,10 +236,10 @@ def assign_cable_conductor(
     # for cable_conductor_id, see (container, identifier) from the cable conductor list.
     # TODO: ensure cable_conductor_id has the right format.
 
-    instances = instances_list.read()
+    instance_rows = instances.read()
 
     # --- Make sure conductor of cable has not been assigned yet
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("cable_group") == cable_instance_name:
             if instance.get("cable_identifier") == cable_conductor_id[1]:
                 raise ValueError(
@@ -248,7 +248,7 @@ def assign_cable_conductor(
                 )
 
     # --- Make sure conductor instance has not already been assigned to a cable
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("instance_name") == conductor_instance:
             if (
                 instance.get("cable_group") not in ["", None]
@@ -265,7 +265,7 @@ def assign_cable_conductor(
     )
 
     conductor_row = None
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("instance_name") == conductor_instance:
             conductor_row = instance
             break
@@ -276,7 +276,7 @@ def assign_cable_conductor(
     to_ch_id = (conductor_row or {}).get("this_channel_to_device_channel_id") or ""
     cable_print_name = f"{cable_instance_name}:{from_device}.{from_ch_id}<->{to_device}.{to_ch_id}"
 
-    instances_list.new_instance(
+    instances.new_instance(
         cable_instance_name,
         {
             "harness": harness,
@@ -297,7 +297,7 @@ def assign_cable_conductor(
     channel_group = (conductor_row or {}).get("channel_group")
     if channel_group:
         try:
-            instances_list.modify(
+            instances.modify(
                 channel_group,
                 {
                     "cable_group": cable_instance_name,
@@ -327,7 +327,7 @@ def assign_cable_conductor(
     cable_attributes = fileio.read_tsv(cable_attributes_path)
 
     # --- assign conductor
-    for instance in instances:
+    for instance in instance_rows:
         if instance.get("instance_name") == conductor_instance:
             appearance = None
             for row in cable_attributes:
@@ -338,7 +338,7 @@ def assign_cable_conductor(
                     appearance = row.get("appearance")
                     break
 
-            instances_list.modify(
+            instances.modify(
                 conductor_instance,
                 {
                     "cable_group": cable_instance_name,

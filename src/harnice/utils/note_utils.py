@@ -1,6 +1,5 @@
-import ast
 from harnice import fileio
-from harnice.lists import instances_list, rev_history
+from harnice.lists import instances, rev_history
 from harnice import state
 
 note_counter = 1
@@ -46,7 +45,7 @@ def new_note(
     # 1. Search for an existing identical note
     # ------------------------------------------------------------
     existing = None
-    for instance in instances_list.read():
+    for instance in instances.read():
         if (
             instance.get("item_type") == "note"
             and instance.get("note_type") == note_type
@@ -58,28 +57,17 @@ def new_note(
     # Normalize new affectedinstances
     new_affected_instances = affectedinstances or []
     if isinstance(new_affected_instances, str):
-        import ast
-
-        try:
-            new_affected_instances = ast.literal_eval(new_affected_instances)
-        except Exception:
+        new_affected_instances = fileio.parse_jsonish(new_affected_instances, list)
+        if new_affected_instances is None:
             raise ValueError(f"Malformed affectedinstances value: {affectedinstances}")
 
     # ------------------------------------------------------------
     # 2. CASE A — Existing note found
     # ------------------------------------------------------------
     if existing:
-        # Parse existing list safely
-        old_affected_instances_raw = existing.get("note_affected_instances")
-        if isinstance(old_affected_instances_raw, str):
-            import ast
-
-            try:
-                old_affected_instances = ast.literal_eval(old_affected_instances_raw)
-            except Exception:
-                old_affected_instances = []
-        else:
-            old_affected_instances = old_affected_instances_raw or []
+        old_affected_instances = existing.get("note_affected_instances")
+        if not isinstance(old_affected_instances, list):
+            old_affected_instances = []
 
         # A.1 — If either side lacks affected instances → ERROR
         if not old_affected_instances or not new_affected_instances:
@@ -95,8 +83,8 @@ def new_note(
         )  # keep order, remove dupes
         existing["note_affected_instances"] = merged
 
-        # Write modification back to instances_list
-        instances_list.modify(
+        # Write modification back to instances
+        instances.modify(
             existing.get("instance_name"), {"note_affected_instances": merged}
         )
         return existing
@@ -104,7 +92,7 @@ def new_note(
     # ------------------------------------------------------------
     # 3. CASE B — No existing note, create a new one
     # ------------------------------------------------------------
-    instances_list.new_instance(
+    instances.new_instance(
         f"note-{note_counter}",
         {
             "item_type": "note",
@@ -128,16 +116,16 @@ def assign_buildnote_numbers():
 
     Assigns sequential numbers to build note instances.
 
-    Iterates through all note instances in the instances list and assigns sequential
+    Iterates through all note instances in the instances file and assigns sequential
     numbers to build notes. Each build note gets a unique number and that number is
     set as both the `note_number` and `print_name` fields.
     """
     build_note_counter = 0
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("note_type") == "build_note":
             if instance.get("item_type") == "note":
                 build_note_counter += 1
-            instances_list.modify(
+            instances.modify(
                 instance.get("instance_name"),
                 {"note_number": build_note_counter, "print_name": build_note_counter},
             )
@@ -188,9 +176,9 @@ def make_bom_flagnote(affected_instance, output_csys_name):
         flagnote should be positioned.
 
     **Returns:**
-    - `dict` or `None`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances list. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``. ``None`` when the part's library attributes set ``"exclude_from_bom": true`` (such as ``flying leads``): it has no BOM line, so it gets no BOM bubble.
+    - `dict` or `None`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``. ``None`` when the part's library attributes set ``"exclude_from_bom": true`` (such as ``flying leads``): it has no BOM line, so it gets no BOM bubble.
     """
-    if instances_list._excluded_from_bom(affected_instance):
+    if instances._excluded_from_bom(affected_instance):
         return None
     return {
         "harness": state.harness,
@@ -227,7 +215,7 @@ def make_part_name_flagnote(affected_instance, output_csys_name):
         flagnote should be positioned.
 
     **Returns:**
-    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances list. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
+    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
     """
     print_name = (affected_instance.get("print_name") or "").strip() or (
         affected_instance.get("instance_name") or ""
@@ -267,7 +255,7 @@ def make_buildnote_flagnote(note_instance, affected_instance, output_csys_name):
         flagnote should be positioned.
 
     **Returns:**
-    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances list. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
+    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
     """
     return {
         "harness": state.harness,
@@ -304,7 +292,7 @@ def make_rev_change_flagnote(note_instance, affected_instance, output_csys_name)
         flagnote should be positioned.
 
     **Returns:**
-    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances list. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
+    - `dict`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``.
     """
     return {
         "harness": state.harness,
@@ -328,26 +316,14 @@ def parse_note_instance(instance):
     """
     Use this when a harness build needs note_affected_instances on a note row as a Python list.
 
-    Return a full copy of `instance`, but with note_affected_instances
-    parsed into a real Python list (or left alone if blank).
+    Return a full copy of `instance`, with note_affected_instances as a list.
 
     **Args:**
-    - `instance`: Note instance dict. ``note_affected_instances`` is parsed with ``ast.literal_eval`` when it is a non-blank string. A blank or malformed value becomes an empty list. Other fields are copied unchanged.
+    - `instance`: Note instance dict. ``note_affected_instances`` is copied when it is a list; anything else becomes an empty list. Other fields are copied unchanged.
     """
-    parsed = {}
-
-    for key, value in instance.items():
-        if key == "note_affected_instances":
-            if isinstance(value, str) and value.strip():
-                try:
-                    parsed[key] = ast.literal_eval(value)
-                except Exception:
-                    parsed[key] = []  # fallback if malformed
-            else:
-                parsed[key] = []
-        else:
-            parsed[key] = value
-
+    parsed = dict(instance)
+    value = instance.get("note_affected_instances")
+    parsed["note_affected_instances"] = list(value) if isinstance(value, list) else []
     return parsed
 
 
@@ -355,58 +331,28 @@ def get_lib_build_notes(instance):
     """
     Use this when a harness build needs the build notes a library part stored on one instance.
 
-    Returns list of build_notes for this instance from the TSV row.
-    Safely parses with ast.literal_eval.
-    Always returns a Python list.
+    Returns a copy of the instance's ``lib_build_notes`` list.
 
     **Args:**
-    - `instance`: Instance dict whose ``lib_build_notes`` cell is a Python literal list. Blank or malformed values return an empty list.
+    - `instance`: Instance dict. A ``lib_build_notes`` value that is not a list returns an empty list.
     """
 
     raw = instance.get("lib_build_notes")
-
-    if not raw or raw in ["", None]:
-        return []
-
-    try:
-        # Expecting a string representation of a list
-        parsed = ast.literal_eval(raw)
-
-        # Ensure it's actually a list
-        return parsed if isinstance(parsed, list) else []
-
-    except Exception:
-        # Malformed literal → fail safe
-        return []
+    return list(raw) if isinstance(raw, list) else []
 
 
 def get_lib_tools(instance):
     """
     Use this when a harness build needs the tools a library part stored on one instance.
 
-    Returns list of tools for this instance from the TSV row.
-    Safely parses with ast.literal_eval.
-    Always returns a Python list.
+    Returns a copy of the instance's ``lib_tools`` list.
 
     **Args:**
-    - `instance`: Instance dict whose ``lib_tools`` cell is a Python literal list. Blank or malformed values return an empty list.
+    - `instance`: Instance dict. A ``lib_tools`` value that is not a list returns an empty list.
     """
 
     raw = instance.get("lib_tools")
-
-    if not raw or raw in ["", None]:
-        return []
-
-    try:
-        # Expecting a string representation of a list
-        parsed = ast.literal_eval(raw)
-
-        # Ensure it's actually a list
-        return parsed if isinstance(parsed, list) else []
-
-    except Exception:
-        # Malformed literal → fail safe
-        return []
+    return list(raw) if isinstance(raw, list) else []
 
 
 def combine_notes(keep_note_text, merge_note_texts, note_type=None):
@@ -427,7 +373,7 @@ def combine_notes(keep_note_text, merge_note_texts, note_type=None):
     """
     keep_note_instance = None
     merge_note_instances_raw = []
-    for instance in instances_list.read():
+    for instance in instances.read():
         if instance.get("note_text") in [None, ""]:
             continue
         if instance.get("note_text") == keep_note_text:
@@ -452,14 +398,14 @@ def combine_notes(keep_note_text, merge_note_texts, note_type=None):
     for merged_note_instance in merge_note_instances_parsed:
         for affected_instance in merged_note_instance.get("note_affected_instances"):
             new_affected_instances.add(affected_instance)
-        instances_list.remove_instance(merged_note_instance)
+        instances.remove_instance(merged_note_instance)
 
     for affected_instance in parse_note_instance(keep_note_instance).get(
         "note_affected_instances"
     ):
         new_affected_instances.add(affected_instance)
 
-    instances_list.modify(
+    instances.modify(
         keep_note_instance.get("instance_name"),
-        {"note_affected_instances": list(new_affected_instances)},
+        {"note_affected_instances": sorted(new_affected_instances)},
     )

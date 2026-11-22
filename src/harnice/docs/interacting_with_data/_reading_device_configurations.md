@@ -57,6 +57,47 @@ else:
 
 The `channel_map.map` calls above are one example. Use `answers` for whatever the system script needs. The channel id in that example is a channel on the signals list that device build wrote.
 
+## From the instances file
+
+The system build also copies each placed device's answers onto its row in the instances file, in the `device_configuration` column. Read one answer with `instances.configuration_value`:
+
+```python
+for instance in instances.read():
+    ip_address = instances.configuration_value(instance, "ip_address")
+```
+
+`configuration_value(instance, field_id)` returns the saved answer, or `""` when the instance has no saved answers or that field is unset. `instance["device_configuration"]` is the whole set of answers as a dict keyed by field id, or `""` when there are none. The values match the BOM's `configuration` cell: a `json`, `yaml`, or `toml` field is still the document text.
+
+### How the instances file stores values
+
+`fileio.path("instances")` is `instances.json` in the revision. It is one JSON object keyed by `instance_name`. Each instance is an object keyed by column name:
+
+```json
+{
+  "MIC-1": {
+    "item_type": "device",
+    "bom_line_number": "3",
+    "project_editable_lib_modified": "True",
+    "device_configuration": {
+      "ip_address": "192.168.1.2",
+      "U": 42
+    },
+    "lib_tools": [
+      "M22520/2-01 crimp tool"
+    ]
+  },
+  "MIC-1.node": {}
+}
+```
+
+- A plain column value is stored as text, the same as a TSV cell: `3` is `"3"` and `True` is `"True"`.
+- A dict or list column is stored as a JSON object or array. Values inside it keep their type, so `42` stays a number. `device_configuration`, `attributes_json`, `appearance`, `csys_children`, `lib_tools`, and `note_affected_instances` are stored this way.
+- Every column, and every key or item inside a dict or list, is on its own line, so a diff shows only the values that changed.
+- A blank column is left out of the file. `MIC-1.node` above has no columns set.
+- `instance_name` is not repeated inside the object. It is the key.
+
+`instances.read()` returns every column for every instance, in the standard column order. A column the file left out comes back as `""`.
+
 ## From another program
 
 `fileio.path("bom")` is `lists/bom.tsv` under the system revision. The file is tab-separated. One row is one placed device or harness. Find the device by `device_refdes`, the instance name on the block diagram.
@@ -78,7 +119,7 @@ The field columns come after the standard columns and before `configuration`, in
 
 A TSV cell cannot tell `"1"` from `1` or a blank from an unset answer. When the type matters, parse the `configuration` cell instead.
 
-After a system build, the instances list copies that same JSON string into `device_configuration`. Parse that cell the same way.
+After a system build, the instances file copies that same JSON string into `device_configuration`. Parse that cell the same way.
 
 ## Reading one variable
 
