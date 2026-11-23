@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/note_utils.json",
-  "version": "0.12.2",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.3/src/harnice/schema/api/note_utils.json",
+  "version": "0.12.3",
   "title": "Harnice build API: note_utils",
   "description": "Public functions of harnice.utils.note_utils. A build.py calls them as note_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "note_utils",

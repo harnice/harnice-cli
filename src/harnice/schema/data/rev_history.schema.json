@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/data/rev_history.schema.json",
-  "version": "0.12.2",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.3/src/harnice/schema/data/rev_history.schema.json",
+  "version": "0.12.3",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Harnice rev history",
   "x-harnice-format": "tsv",

@@ -2,7 +2,7 @@
 
 A bus on the block diagram runs to device connectors. ``define()`` declares a
 harness, ``add_connector()`` says which of those bus connectors it ends at, and
-``verify()`` stops the build if a bus connector has no harness. Call them in
+``verify()`` warns if a bus connector has no harness. Call them in
 that order, before channel mapping.
 """
 
@@ -290,15 +290,15 @@ def add_connector(device_connectors, harness_refdes):
 
 def verify():
     """
-    Use this when a system build has finished defining harnesses and should stop if any bus connector has no harness. system.build() calls it after the build instructions if they did not.
+    Use this when a system build has finished defining harnesses and should check that every bus connector has a harness. system.build() calls it after the build instructions if they did not.
 
     Writes ``fileio.path("harnesses list")`` with every drawn and declared
-    harness, then raises if a device connector that a bus ends on has no
-    harness, or a harness declared with ``harnesses.define()`` has no
+    harness. Warns if a device connector that a bus ends on has no harness.
+    Raises if a harness declared with ``harnesses.define()`` has no
     connectors.
 
     **Raises:**
-    - `ValueError`: Listing every problem found.
+    - `ValueError`: Listing every declared harness with no connectors.
     """
     system.harnesses_verified = True
     rows = fileio.read_tsv("system connector list")
@@ -372,7 +372,6 @@ def verify():
                 f"before importing its design."
             )
 
-    problems = []
     unclaimed = [
         f"{row.get('device_refdes')}.{row.get('device_connector')}"
         for row in rows
@@ -381,7 +380,7 @@ def verify():
         == system_utils.UNMATED_HARNESS_REFDES
     ]
     if unclaimed:
-        problems.append(
+        cli.warn(
             "These device connectors are mated to a bus, but no harness ends there: "
             + ", ".join(unclaimed)
             + ". Add each one to a harness with harnesses.add_connector()."
@@ -394,10 +393,8 @@ def verify():
         if not connectors_of(refdes)
     ]
     if empty:
-        problems.append(
+        raise ValueError(
             "These harnesses are declared with harnesses.define() but end on no "
             "connectors: " + ", ".join(empty) + ". Add connectors with "
             "harnesses.add_connector(), or remove the harnesses.define() call."
         )
-    if problems:
-        raise ValueError("\n".join(problems))

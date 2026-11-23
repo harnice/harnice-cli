@@ -51,6 +51,16 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-11-23 — branch bus-without-harness-warning: unharnessed bus connectors warn
+
+**Behavior** `harnesses.verify()`. A device connector that a bus ends on,
+with no harness, used to stop the build with a `ValueError`. It now prints a
+warning and the build goes on. A harness declared with `harnesses.define()`
+that ends on no connectors still raises. No call changes. A script that
+caught the `ValueError` to find unharnessed bus connectors gets no
+exception for them now; read the `Warning:` line in the build output
+instead.
+
 ### 2026-11-21 — branch 1521-device-mating-connectors-are-nodes (#1521): device mating connectors are nodes
 
 A device's connector points in the physical model were called "mate

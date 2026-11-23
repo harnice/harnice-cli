@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/index.json",
-  "version": "0.12.2",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.3/src/harnice/schema/index.json",
+  "version": "0.12.3",
   "title": "Harnice schema",
   "description": "Every schema file Harnice publishes. Paths are relative to this file. The files are generated from the Harnice code of the same version.",
   "files": [
