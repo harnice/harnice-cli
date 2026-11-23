@@ -1,14 +1,16 @@
 # Building with AI
 
-An agent clones the public command-line repository, [harnice-cli](https://github.com/harnice/harnice-cli), and follows a skill there. A chatbot pastes one of the prompts below and reads the skill from the raw URL in that prompt.
+Paste one of the prompts below into your AI tool. An agent clones the public command-line repository, [harnice-cli](https://github.com/harnice/harnice-cli), and follows a skill there. A chatbot reads the skill from the raw URL in the prompt.
 
 File formats and project layout are in this documentation. `harnice --docs` prints the folder. The same pages are at [harnice.io](https://harnice.io/).
+
+If you already use an AI app that supports MCP, you can [connect it to Harnice](#connect-your-ai-app-to-harnice-mcp) instead, and skip the pasting.
 
 ---
 
 ## Harnice skill for agents
 
-Open your project in the agent (Claude Code, Cursor, and the rest). Paste this. It shows the agent where the skills are, and tells it to follow the skill that best matches the request. If the request is not clear, it asks.
+Paste this into an agent such as Claude Code or Cursor with your project open, and it follows whichever Harnice skill matches your request.
 
 <details class="prompt" markdown="1">
 <summary>Harnice</summary>
@@ -39,11 +41,7 @@ Paste one of these into a chatbot. The chatbot opens the raw URL in the prompt a
 
 ### Device signals list (`build.py`)
 
-Attach the pinout, ICD, datasheet, spreadsheet, screenshot, schematic note, vendor table, or netlist, or say where that file is. Name the channel types if you already know them. Attach `channel_types.tsv` and give the library URL, for example: `Channel types are the attached TSV. lib_repo is https://github.com/my-org/my-library.` That URL is the key in `repository_locations.csv`. The TSV does not contain it. At build time Harnice reads the channel types from the library path for that URL.
-
-The engineering decisions stay yours: which channel type to use, whether a ground is chassis, what a connector plugs into. A channel type is electrical information only. It must not specify a connector type. Name the connector on its own, as `connector_id` and the part number. The skill tells the model to ask, with the context in front of you, and to wait for your answer.
-
-One device uses this prompt. A catalog of device part numbers uses the part-family prompt.
+Paste this with one device's pinout, ICD, or datasheet attached, plus your channel types and library URL if you know them, to get that device's `build.py`.
 
 <details class="prompt" markdown="1">
 <summary>Harnice device signals list</summary>
@@ -70,9 +68,7 @@ If you cannot read the whole file, say so and ask me to paste it. Do not write `
 
 ### Part family (library SKUs)
 
-Attach the how-to-order PDF (and a drawing or photo if overall length and max diameter are not tabulated). A device catalog attaches the pinouts and says the family is devices, for example: `Family is the ACME sensor line. Each range is a device SKU. Write into acme_sensor/.` Add one sentence of intent for a part or cable family, for example: `Family is Neutrik powerCON TRUE1 chassis connectors. Write into neutrik/.`
-
-Review the catalog count before letting it emit thousands of folders. For a part or cable family, run the generator with `--svg-only` first. For a device family, run with `--no-build` first and read the `build.py` files.
+Paste this with a catalog or how-to-order page attached and one sentence on the family and target folder, to get library parts, cables, or devices for every SKU.
 
 <details class="prompt" markdown="1">
 <summary>Harnice part family</summary>
@@ -99,7 +95,7 @@ If you cannot read the whole file, say so and ask me to paste it. Do not write t
 
 ### System build instructions
 
-Paste this when the revision is a system. A harness uses the next prompt. A device pinout uses the device signals list prompt. A catalog uses the part-family prompt. Name the revision and what the script should do.
+Paste this, naming the system revision and what the script should do, to write or edit a system `build.py`.
 
 <details class="prompt" markdown="1">
 <summary>Harnice system build instructions</summary>
@@ -126,7 +122,7 @@ If you cannot read a whole file, say so and ask me to paste it. Do not write `bu
 
 ### Harness build instructions
 
-Paste this when the revision is a harness. A system uses the prompt above. Name the revision and what the script should do. A node move and a backshell clock are this skill.
+Paste this, naming the harness revision and what the script should do, to write or edit a harness `build.py`, including node moves and backshell clocking.
 
 <details class="prompt" markdown="1">
 <summary>Harnice harness build instructions</summary>
@@ -153,7 +149,7 @@ If you cannot read a whole file, say so and ask me to paste it. Do not write `bu
 
 ### CAD
 
-Paste this when one device needs a body, or when devices in a system need to be posed and fastened. Name the shape and the dimensions, or name which connector fastens to which. A pinout uses the device signals list prompt. A catalog of device part numbers uses the part-family prompt. A system `build.py` uses the system prompt.
+Paste this, naming the shape and dimensions or which connectors fasten together, to write a device body or pose devices in a system.
 
 <details class="prompt" markdown="1">
 <summary>Harnice CAD</summary>
@@ -167,7 +163,7 @@ This message says the device body to write, or which devices to fasten, or that 
 
 https://github.com/harnice/harnice-cli
 
-Clone that repository. Follow `skills/cad/SKILL.md`. The documentation is in the same clone at `src/harnice/docs/interacting_with_data/cad.md`.
+Clone that repository. Follow `skills/cad/SKILL.md`. The documentation is in the same clone at `src/harnice/docs/concepts/cad.md`.
 
 If you cannot clone the repository, open this URL, read the entire file, and follow it:
 
@@ -177,3 +173,21 @@ If you cannot read the whole file, say so and ask me to paste it. Do not write a
 ````
 
 </details>
+
+---
+
+## Connect your AI app to Harnice (MCP)
+
+Install the command-line package (`pip install harnice`). Then tell your AI app to start `harnice mcp`. The app runs it in the background and reads the skills and documentation that match your installed version. Nothing is cloned, and nothing has to be pasted.
+
+- **Claude Code:** run `claude mcp add harnice -- harnice mcp` once.
+- **Claude Desktop:** Settings → Developer → Edit Config, add the block below, and restart the app.
+- **Cursor:** add the same block to `.cursor/mcp.json`.
+
+```json
+{ "mcpServers": { "harnice": { "command": "harnice", "args": ["mcp"] } } }
+```
+
+If the app cannot find `harnice`, give the full path that `which harnice` (macOS, Linux) or `where harnice` (Windows) prints.
+
+The server offers these tools: `list_skills`, `get_skill` (the full instructions of one skill), `get_doc` (one documentation page), `list_schemas`, and `get_schema` (the exact build functions and data file columns; see [Schema](getting_started/schema.md)). Each skill is also a prompt you can pick from the app's prompt menu. Run your builds with the command-line package as usual.

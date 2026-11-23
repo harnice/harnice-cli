@@ -1,0 +1,105 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/project_layout.json",
+  "version": "0.12.2",
+  "title": "Harnice project layout",
+  "description": "The files in a revision folder for each project type. A string is a file and its key for fileio.path(key). A dict is a folder; its key is the key for fileio.dirpath(key).",
+  "project_types": {
+    "harness": {
+      "files": {
+        "networks": {
+          "flat.csv": "flattened network",
+          "chosen.json": "chosen network",
+          "available.json": "available network",
+          "entities.json": "chosen entity list",
+          "contexts": {}
+        },
+        "generated_svgs": {
+          "flat.svg": "flattened network svg",
+          "circuits.svg": "circuits overlay",
+          "cable.svg": "cable overlay"
+        },
+        "build.py": "build instructions",
+        "instances.json": "instances",
+        "libhist.tsv": "library history",
+        "instance_data": {}
+      },
+      "description": "A harness is an assembly of connectors, cables, and other electrical components that connect multiple devices together. It is the physical item that is built and installed in a system."
+    },
+    "system": {
+      "files": {
+        "build.py": "build instructions",
+        "instances.json": "instances",
+        "blockdiagram.svg": "block diagram",
+        "signals.tsv": "icd",
+        "physical.json": "physical assembly",
+        "assembly.step": "assembly",
+        "available_network.json": "available network",
+        "contexts": {},
+        "instance_data": {},
+        "lists": {
+          "bom.tsv": "bom",
+          "circuits.tsv": "circuits list",
+          "instances_w_hrns.json": "post harness instances",
+          "connectors.tsv": "system connector list",
+          "harnesses.tsv": "harnesses list",
+          "mapped.tsv": "mapped channels set",
+          "libhist.tsv": "library history"
+        },
+        "maps": {
+          "channels.tsv": "channel map",
+          "channel_map_flattened.tsv": "flattened channel map",
+          "passthrough.tsv": "passthrough map",
+          "context.tsv": "passthrough routing context",
+          "forced_channels_pending.tsv": "pending forced channels",
+          "forced_signals.tsv": "forced signal map"
+        }
+      }
+    },
+    "device": {
+      "files": {
+        "build.py": "build instructions",
+        "libhist.tsv": "library history",
+        "signals.tsv": "signals list",
+        "attributes.json": "attributes",
+        "symbol.svg": "block diagram symbol",
+        "config.yaml": "configuration setup",
+        "body.step": "body",
+        "body_images": {}
+      }
+    },
+    "part": {
+      "files": {
+        "drawing.svg": "drawing",
+        "drawing.png": "drawing png",
+        "attributes.json": "attributes",
+        "model.step": "model"
+      }
+    },
+    "cable": {
+      "files": {
+        "attributes.json": "attributes",
+        "conductors.tsv": "conductor list"
+      },
+      "description": "A cable is a COTS or custom physical item, purchased by length, that contains electrical conductors, and are physically installed inside harnesses."
+    },
+    "chtype": {
+      "files": {}
+    },
+    "macro": {
+      "files": {}
+    },
+    "flagnote": {
+      "files": {
+        "params.json": "params",
+        "drawing.svg": "drawing"
+      }
+    },
+    "tblock": {
+      "files": {
+        "params.json": "params",
+        "drawing.svg": "drawing",
+        "attributes.json": "attributes"
+      }
+    }
+  }
+}

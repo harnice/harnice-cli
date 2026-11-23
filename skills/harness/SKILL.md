@@ -119,21 +119,30 @@ placeholder the user named, such as `connector_group` or `node_id`.
 
 ## Call these pages only
 
-- `instances` — `docs/interacting_with_data/_instances_files.md`
-- `available_network` — `docs/interacting_with_data/_available_network.md`
-- `chosen_network` — `docs/interacting_with_data/_chosen_network.md`
-- `bundle_network_utils` — `docs/commands/_bundle_network_utils.md`
-- `flattened_network` — `docs/interacting_with_data/_flattened_network.md`
-- `cable_utils` — `docs/commands/_cable_utils.md`
-- `rev_history` — `docs/interacting_with_data/_revision_history_lists.md`
-- `build_utils` — `docs/commands/_build_utils.md`
-- `library_utils` — `docs/commands/_library_utils.md`
-- `library_history` — `docs/interacting_with_data/_library_history.md`
-- `note_utils` — `docs/commands/_note_utils.md`
-- `system_utils.import_harness_from_harnice_system` only — `docs/commands/_system_utils.md`
-- `post_harness_instances` — `docs/interacting_with_data/_post_harness_instances_files.md`
-- `fileio`, `state`, and `cli` — `docs/commands/_manipulating_files.md`
-- Shipped macros except `subsystem_symbol` — `docs/project_types/_macro.md`
+Each page is a schema file that lists the module's public functions with
+their parameters, types, defaults, return value, and errors. Read it
+before you call. Do not call a function that is not in it. The files
+are in the installed package (`harnice --schema` prints the folder) or,
+in a clone of https://github.com/harnice/harnice-cli, at
+`src/harnice/schema/`. Through the Harnice MCP server, read them with
+`get_schema`, for example `get_schema("api/instances.json")`.
+
+- `instances` — `schema/api/instances.json`
+- `available_network` — `schema/api/available_network.json`
+- `chosen_network` — `schema/api/chosen_network.json`
+- `bundle_network_utils` — `schema/api/bundle_network_utils.json`. How the available network becomes the chosen network: `docs/concepts/networks.md`.
+- `flattened_network` — `schema/api/flattened_network.json`
+- `cable_utils` — `schema/api/cable_utils.json`
+- `circuit_utils` — `schema/api/circuit_utils.json`
+- `rev_history` — `schema/api/rev_history.json`
+- `build_utils` — `schema/api/build_utils.json`
+- `library_utils` — `schema/api/library_utils.json`
+- `library_history` — `schema/api/library_history.json`
+- `note_utils` — `schema/api/note_utils.json`
+- `system_utils.import_harness_from_harnice_system` only — `schema/api/system_utils.json`
+- `post_harness_instances` — `schema/api/post_harness_instances.json`
+- `fileio`, `state`, and `cli` — `schema/api/fileio.json`, `schema/api/state.json`, `schema/api/cli.json`
+- Shipped macros except `subsystem_symbol` — `docs/concepts/macros.md`
 
 Do not call channel maps, passthroughs, circuits, signals, or channel
 types. Those are the system script. Do not define `connector_chooser`
@@ -142,7 +151,8 @@ or `m85049_chooser` here.
 
 ## Data model
 
-Column descriptions live on the doc page for that list. This section
+Column descriptions live in the data schema for that list
+(`schema/data/<list>.schema.json`). This section
 is the harness rule for those columns: which ones a script sets, and
 what an import writes.
 
@@ -154,7 +164,7 @@ dict. A blank cell and a missing key both come back as `""`.
 ### Instances file
 
 `fileio.path("instances")` is `instances.json` in the revision.
-The columns are on `interacting_with_data/_instances_files.md`.
+The columns are in `schema/data/instances.schema.json`.
 
 A part that belongs on the BOM has `bom_line_number` set to the string
 `"True"`. `assign_bom_line_numbers` replaces that cell. The same MPN
@@ -314,7 +324,7 @@ next build finds it.
 ### Flattened network
 
 `fileio.path("flattened network")` is `networks/flat.csv`. The columns
-are on `interacting_with_data/_flattened_network.md`.
+are in `schema/data/flattened_network.schema.json`.
 
 `derive` is the stock call after `chosen_network.save`. Leave the
 heading columns in the CSV. A harness script does not call
@@ -348,7 +358,7 @@ assumption is printed. Bundle OD is average member OD times Stringer's
 ### Revision history
 
 The revision-history file is the part file above the revision folder.
-The columns are on `interacting_with_data/_revision_history_lists.md`.
+The columns are in `schema/data/rev_history.schema.json`.
 
 `status` with any text blocks a build. Leave it blank while the
 revision is in work.
@@ -565,7 +575,7 @@ The stock script calls `derive` here so the flat drawing exists. Remove
 that call when the project does not need the drawing.
 
 Pass `towards_node` as a node id when the connector has more than one
-hop. The arguments are on `docs/commands/_bundle_network_utils.md`.
+hop. The arguments are in `schema/api/bundle_network_utils.json`.
 
 A move those two calls do not make still goes through one Harnice
 function, after the single solution exists and before `save`.
@@ -670,7 +680,7 @@ need:
     sums a column only when every value on that BOM line is a number.
     It only sums; put an average or maximum in its own column.
   - Each key is one column. Recipes, with examples:
-    "Disclosure recipes" in `docs/project_types/_macro.md`.
+    "Disclosure recipes" in `docs/concepts/macros.md`.
 - `tooling_list_exporter`, artifact `tool_list-1`
 - `standard_harnice_formboard`, artifact `formboard-overview`,
   `dimension=0`, `scale` of sheet A (stock `0.25`), and the overview

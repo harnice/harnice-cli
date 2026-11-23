@@ -47,7 +47,7 @@ exclude = ["harnice.gui*", "harnice.docs*"]
 namespaces = true
 
 [tool.setuptools.package-data]
-harnice = ["defaults/**/*", "docs/**/*"]
+harnice = ["defaults/**/*", "docs/**/*", "skills/**/*", "schema/**/*"]
 
 [tool.setuptools.exclude-package-data]
 # defaults/**/* also matches bytecode and Finder junk sitting in a local checkout.

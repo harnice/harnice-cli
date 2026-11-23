@@ -16,11 +16,17 @@ TRACE_OVERLAY_STYLE = {
     "segment_spacing": 1.5,
     "stroke_width": 0.5 / 96,
     "min_label_segment_length": None,
+    # Harness trace labels on a system block diagram. None sizes them to the
+    # harness junction dots (two harness trace widths tall).
+    "harness_label_font_size": None,
     "network_segment_stroke_width": 1.8,
     "network_segment_font_size": 11,
     "network_node_radius": 2.2,
     "network_node_font_size": 10,
 }
+
+# Keys whose None is a setting, not "restore the default".
+_TRACE_OVERLAY_STYLE_NONE_OK = ("min_label_segment_length", "harness_label_font_size")
 
 class _TraceOverlayStyle:
     """Live overlay style for the build that is running.
@@ -57,13 +63,13 @@ class _TraceOverlayStyle:
             )
         merged = dict(base)
         for key, value in style.items():
-            if value is None and key != "min_label_segment_length":
+            if value is None and key not in _TRACE_OVERLAY_STYLE_NONE_OK:
                 merged[key] = TRACE_OVERLAY_STYLE[key]
                 continue
             if value is not None and (
                 isinstance(value, bool) or not isinstance(value, (int, float))
             ):
-                none_ok = " or None" if key == "min_label_segment_length" else ""
+                none_ok = " or None" if key in _TRACE_OVERLAY_STYLE_NONE_OK else ""
                 raise TypeError(
                     f"trace overlay style {key} must be a number{none_ok}; "
                     f"got {value!r}"
@@ -125,6 +131,7 @@ svg_utils.regenerate_trace_overlays(
         "segment_spacing": 1.5,  # gap between parallel traces, network units
         "stroke_width": 0.5 / 96,  # inches
         "min_label_segment_length": None,  # None sizes this from the network span
+        "harness_label_font_size": None,  # None matches the harness junction dots
         # Harness Analyze skeleton. A system block diagram ignores these.
         "network_segment_stroke_width": 1.8,
         "network_segment_font_size": 11,
@@ -157,7 +164,8 @@ def regenerate_trace_overlays(style=None):
     Omit ``style`` to regenerate with the style already set. Keys you leave out
     keep their current values. ``None`` restores a key's default, except
     ``min_label_segment_length``, where ``None`` means the length is chosen
-    from the network span. The ribbon inserts this call with every key filled
+    from the network span, and ``harness_label_font_size``, where ``None``
+    sizes harness labels to their junction dots. The ribbon inserts this call with every key filled
     in. ``dict(svg_utils.trace_overlay_style)`` is the current style;
     ``dict(svg_utils.TRACE_OVERLAY_STYLE)`` is the starting point.
 
@@ -167,6 +175,7 @@ def regenerate_trace_overlays(style=None):
         - `segment_spacing`: gap between parallel traces, in network units. Default ``1.5``.
         - `stroke_width`: trace thickness in inches. Default ``0.5 / 96``.
         - `min_label_segment_length`: shortest sub-segment that gets a midpoint label, in network units. Default ``None`` (from the network span).
+        - `harness_label_font_size`: harness trace label height on a system block diagram, in SVG user units. Default ``None`` (as tall as a harness junction dot is wide).
         - `network_segment_stroke_width`: harness Analyze segment stroke, in SVG user units. Default ``1.8``. A system block diagram ignores this.
         - `network_segment_font_size`: harness Analyze segment-id label size. Default ``11``.
         - `network_node_radius`: harness Analyze node marker radius. Default ``2.2``.
@@ -1465,6 +1474,9 @@ def _trace_group_open_tag(instance, group_opacity=None):
 # wire axis: radius = half the bundle width / sin(30°).
 _TRACE_CIRCLE_FAN_HALF_ANGLE_DEG = 30.0
 
+# Traces turn on a circle at least this many lane spacings in radius at a node.
+_TRACE_MIN_TURN_RADIUS_SPACINGS = 3.0
+
 
 def _channel_type_default_appearance(item, channel_type, signal):
     """Appearance from channel_types.tsv for a channel trace or a signal trace."""
@@ -1544,14 +1556,6 @@ def _multi_ch_junction_dot_radius(jid, instances, stroke_width_inches, appearanc
     if width <= 0:
         width = 0.01 * 96
     return width
-
-
-def _trace_lateral_offsets(num_on_seg, segment_spacing):
-    """Centered lateral offsets for ``num_on_seg`` parallel traces on one segment."""
-    return [
-        (idx - (num_on_seg / 2) - 0.5) * segment_spacing
-        for idx in range(1, num_on_seg + 1)
-    ]
 
 
 def _trace_span_tangent(p, q):
@@ -2054,18 +2058,242 @@ def _untangle_trace_circles(chain):
     return chain
 
 
+def _layout_segment_lanes(graph, input_instances, instance_paths, segment_spacing):
+    """Lane order and offsets of every traced segment, a -> b, by where its traces go.
+
+    Lane offsets grow toward the right of a -> b travel. Two traces sharing a
+    segment are followed past its b end while they share segments; where they
+    split, the one turning further right takes the lane further right, so they
+    never cross on the way there. If they never split that way, the same is done
+    past the a end (mirrored). A multi-ch junction trace that ends where the
+    other spans of its junction and signal go on counts as going on along them,
+    so a junction's lanes line up with its other spans. Traces that never split
+    are ordered by name in their own direction of travel, so they keep one
+    order around bends. Signals of one junction (which must cross once at a T)
+    are ordered by signal in one screen orientation, so a straight run through
+    the junction keeps that order.
+
+    Lanes sit ``segment_spacing`` apart. Each segment's bundle is shifted
+    sideways so a lane that runs straight through a node (or a junction signal
+    that carries on straight in its next span) keeps its position, with a light
+    pull back toward centered on the wire.
+
+    Returns ``{seg_uuid: {trace name: offset}}`` in a -> b order, offsets
+    growing toward the right of a -> b travel.
+    """
+    from functools import cmp_to_key
+
+    segments = graph["segments"]
+    nodes = graph["nodes"]
+    instance_of = {inst.get("instance_name"): inst for inst in input_instances}
+
+    def info_of(name):
+        return instance_of.get(str(name).split("#", 1)[0]) or {}
+
+    # Each trace as steps (segment, from node, to node), in travel order.
+    steps_of = {}
+    for name, path in instance_paths.items():
+        steps = []
+        for seg_uuid, direction in zip(
+            path.get("path_segments") or [], path.get("path_directions") or []
+        ):
+            seg = segments[seg_uuid]
+            a, b = seg["node_at_end_a"], seg["node_at_end_b"]
+            steps.append((seg_uuid, a, b) if direction == "a_to_b" else (seg_uuid, b, a))
+        if steps:
+            steps_of[name] = steps
+
+    def leave_angle(seg_uuid, node_id):
+        """Degrees (graph y grows down) of leaving ``node_id`` along ``seg_uuid``."""
+        seg = segments[seg_uuid]
+        waypoints = seg.get("waypoints") or []
+        if seg["node_at_end_a"] == node_id:
+            other = waypoints[0] if waypoints else nodes[seg["node_at_end_b"]]
+        else:
+            other = waypoints[-1] if waypoints else nodes[seg["node_at_end_a"]]
+        here = nodes[node_id]
+        return math.degrees(math.atan2(other["y"] - here["y"], other["x"] - here["x"]))
+
+    def turn(in_angle, out_angle):
+        """Signed turn in degrees; positive turns right on screen."""
+        return (out_angle - in_angle + 180.0) % 360.0 - 180.0
+
+    # Where each junction span starts or ends: (jid, signal, node) -> segments.
+    junction_ends = {}
+    for name, steps in steps_of.items():
+        inst = info_of(name)
+        jid = (inst.get("multi_ch_junction_id") or "").strip()
+        if not jid:
+            continue
+        signal = (inst.get("signal_of_channel_type") or "").strip()
+        junction_ends.setdefault((jid, signal, steps[0][1]), []).append(steps[0][0])
+        junction_ends.setdefault((jid, signal, steps[-1][2]), []).append(steps[-1][0])
+
+    def beyond(name, seg_uuid, toward_b):
+        """Steps of ``name`` past ``seg_uuid``'s b end (or a end), outward."""
+        steps = steps_of[name]
+        i = next(k for k, step in enumerate(steps) if step[0] == seg_uuid)
+        travels_a_to_b = steps[i][1] == segments[seg_uuid]["node_at_end_a"]
+        if travels_a_to_b == toward_b:
+            return steps[i + 1 :]
+        return [(seg, to, frm) for seg, frm, to in reversed(steps[:i])]
+
+    def leaving_turn(name, rest, node_id, arrived_on):
+        """Turn ``name`` makes leaving ``node_id``, or None where it ends."""
+        in_angle = leave_angle(arrived_on, node_id) + 180.0
+        if rest:
+            return turn(in_angle, leave_angle(rest[0][0], node_id))
+        inst = info_of(name)
+        jid = (inst.get("multi_ch_junction_id") or "").strip()
+        if not jid:
+            return None
+        signal = (inst.get("signal_of_channel_type") or "").strip()
+        onward = [
+            seg
+            for seg in junction_ends.get((jid, signal, node_id), [])
+            if seg != arrived_on
+        ]
+        if not onward:
+            return None
+        turns = [turn(in_angle, leave_angle(seg, node_id)) for seg in onward]
+        return sum(turns) / len(turns)
+
+    def split_side(seg_uuid, n1, n2, toward_b):
+        """+1 when n1 belongs right of n2 (going toward_b), -1 left, 0 unknown."""
+        rest1 = beyond(n1, seg_uuid, toward_b)
+        rest2 = beyond(n2, seg_uuid, toward_b)
+        seg = segments[seg_uuid]
+        node_id = seg["node_at_end_b"] if toward_b else seg["node_at_end_a"]
+        arrived_on = seg_uuid
+        k = 0
+        while k < len(rest1) and k < len(rest2) and rest1[k] == rest2[k]:
+            arrived_on, node_id = rest1[k][0], rest1[k][2]
+            k += 1
+        t1 = leaving_turn(n1, rest1[k:], node_id, arrived_on)
+        t2 = leaving_turn(n2, rest2[k:], node_id, arrived_on)
+        if t1 is None and t2 is None:
+            return 0
+        t1 = 0.0 if t1 is None else t1
+        t2 = 0.0 if t2 is None else t2
+        if abs(t1 - t2) < 1e-6:
+            return 0
+        return 1 if t1 > t2 else -1
+
+    def fallback_key(name):
+        inst = info_of(name)
+        jid = (inst.get("multi_ch_junction_id") or "").strip()
+        signal = (inst.get("signal_of_channel_type") or "").strip() if jid else ""
+        return (jid or str(name).split("#", 1)[0], signal, str(name))
+
+    order = {}
+    names_on = {}
+    for name, steps in steps_of.items():
+        for seg_uuid, _frm, _to in steps:
+            names_on.setdefault(seg_uuid, []).append(name)
+    for seg_uuid, names in names_on.items():
+        a_angle = math.radians(leave_angle(seg_uuid, segments[seg_uuid]["node_at_end_a"]))
+        # One screen orientation for the fallback: rightward, or straight down.
+        canonical = math.cos(a_angle) > 1e-9 or (
+            abs(math.cos(a_angle)) <= 1e-9 and math.sin(a_angle) > 0
+        )
+
+        def compare(n1, n2, seg_uuid=seg_uuid, canonical=canonical):
+            side = split_side(seg_uuid, n1, n2, True)
+            if not side:
+                side = -split_side(seg_uuid, n1, n2, False)
+            if side:
+                return side
+            k1, k2 = fallback_key(n1), fallback_key(n2)
+            side = (k1 > k2) - (k1 < k2)
+            if k1[0] == k2[0] and k1[1] != k2[1]:
+                # Signals of one junction: one screen orientation, so a straight
+                # run through the junction keeps them in one order.
+                return side if canonical else -side
+            # Traces on the same route: their own direction of travel, which
+            # keeps them in one order around every bend.
+            travels_a_to_b = next(
+                frm for seg, frm, _to in steps_of[n1] if seg == seg_uuid
+            ) == segments[seg_uuid]["node_at_end_a"]
+            return side if travels_a_to_b else -side
+
+        order[seg_uuid] = sorted(sorted(set(names)), key=cmp_to_key(compare))
+
+    # Straight continuations: a lane leaving node N on segment t right where it
+    # arrived on segment s. Its offset right of travel must match:
+    # sign_s * (i_s - c_s) == sign_t * (i_t - c_t), c being a segment's center
+    # lane index (shift). sign_s is +1 when N is s's b end, sign_t +1 when N is
+    # t's a end.
+    lane_index = {seg: {n: i for i, n in enumerate(names)} for seg, names in order.items()}
+
+    def straight(node_id, s_in, s_out):
+        return abs(turn(leave_angle(s_in, node_id) + 180.0, leave_angle(s_out, node_id))) < 20.0
+
+    links = []
+
+    def link(node_id, s_in, n_in, s_out, n_out):
+        if s_in == s_out or not straight(node_id, s_in, s_out):
+            return
+        links.append(
+            (
+                s_in,
+                lane_index[s_in][n_in],
+                1 if segments[s_in]["node_at_end_b"] == node_id else -1,
+                s_out,
+                lane_index[s_out][n_out],
+                1 if segments[s_out]["node_at_end_a"] == node_id else -1,
+            )
+        )
+
+    junction_lanes = {}
+    for name, steps in steps_of.items():
+        for (s_in, _frm, node_id), (s_out, _n, _to) in zip(steps, steps[1:]):
+            link(node_id, s_in, name, s_out, name)
+        inst = info_of(name)
+        jid = (inst.get("multi_ch_junction_id") or "").strip()
+        if jid:
+            signal = (inst.get("signal_of_channel_type") or "").strip()
+            for seg_uuid, node_id in ((steps[0][0], steps[0][1]), (steps[-1][0], steps[-1][2])):
+                junction_lanes.setdefault((jid, signal, node_id), []).append((seg_uuid, name))
+    for (_jid, _signal, node_id), lanes in junction_lanes.items():
+        for i, (s_in, n_in) in enumerate(lanes):
+            for s_out, n_out in lanes[i + 1 :]:
+                link(node_id, s_in, n_in, s_out, n_out)
+
+    centered = {seg: (len(names) - 1) / 2.0 for seg, names in order.items()}
+    center = dict(centered)
+    pull = 0.05
+    # Averaging spreads slowly along chains of segments; 400 rounds settle
+    # straight runs to within a few hundredths of a lane.
+    for _ in range(400):
+        targets = {seg: [] for seg in center}
+        for s_in, i_in, sign_in, s_out, i_out, sign_out in links:
+            k = sign_in * sign_out
+            targets[s_in].append(i_in - k * (i_out - center[s_out]))
+            targets[s_out].append(i_out - k * (i_in - center[s_in]))
+        for seg_uuid, wanted in targets.items():
+            center[seg_uuid] = (pull * centered[seg_uuid] + sum(wanted)) / (pull + len(wanted))
+
+    return {
+        seg_uuid: {
+            name: (i - center[seg_uuid]) * segment_spacing for i, name in enumerate(names)
+        }
+        for seg_uuid, names in order.items()
+    }
+
+
 def draw_segments_across_paths(
-    input_instances,
-    input_network_2D,
-    stroke_width,
-    segment_spacing,
-    min_label_segment_length=30.0,
-    label_font_size=8,
-    from_node_id_field=None,
-    to_node_id_field=None,
-    trace_group_opacity=None,
-    endpoint_contacts=None,
-    connector_node_ids=None,
+    input_instances: list,
+    input_network_2D: dict,
+    stroke_width: float,
+    segment_spacing: float,
+    min_label_segment_length: float = 30.0,
+    label_font_size: float = 8,
+    from_node_id_field: str | None = None,
+    to_node_id_field: str | None = None,
+    trace_group_opacity: float | None = None,
+    endpoint_contacts: dict | None = None,
+    connector_node_ids: set | None = None,
+    min_turn_radius: float | None = None,
 ):
     """
     Use this when a build that is writing an SVG needs segment instances drawn along a 2D wire network, with parallel paths offset.
@@ -2093,56 +2321,62 @@ def draw_segments_across_paths(
         - No spline handle reaches past the corner where its two tangent lines
           meet, so a lopsided sweep does not bulge out past the turn.
 
-    Args:
-        input_instances: list of instance dicts, each with:
-            - instance_name: str
-            - from/to node fields (see from_node_id_field / to_node_id_field below)
-            - (optional) appearance: dict or str passed to ``draw_styled_path``.
-              If it is missing/empty or omits ``base_color``, the rainbow placeholder is drawn.
-            - (optional) print_name: str  label at the midpoint of each long sub-segment; omit to draw no midpoint labels
-            - (optional) print_name_at_end_a: str  label at the start of the path; omit to draw no start label
-            - (optional) print_name_at_end_b: str  label at the end of the path; omit to draw no end label
-        input_network_2D: dict with:
-            - 'nodes': {node_id: {'x': float, 'y': float}}  (coordinates in inches)
-            - 'segments': {seg_uuid: {'node_at_end_a': node_id, 'node_at_end_b': node_id,
-              'waypoints': optional [{'x', 'y'}, ...] interior stations from A to B}}
-        stroke_width: inches, passed to ``draw_styled_path`` as ``stroke_width_inches`` (×96 for SVG stroke-width)
-        segment_spacing: lateral spread between parallel wires at shared nodes (in input units)
-        min_label_segment_length: minimum sub-segment length to render a midpoint label (in input units)
-        label_font_size: SVG **user units** for ``label_svg`` (same space as node x/y). Block diagram
-            callers should pass inches×96 so text scales like stroke (e.g. ``0.5 * 96`` with ``stroke_width=0.5``).
-        from_node_id_field: instance field whose value is the full from-node ID.
-            If None, falls back to:
-            f"{this_harness_from_device_refdes}.{this_harness_from_device_connector_name}"
-        to_node_id_field: instance field whose value is the full to-node ID.
-            If None, falls back to:
-            f"{this_harness_to_device_refdes}.{this_harness_to_device_connector_name}"
-        trace_group_opacity: optional opacity for each trace ``<g>`` (e.g. ``1`` for fully
-            opaque on save). Omitted when ``None`` (default: no ``opacity`` attribute).
-        endpoint_contacts: optional dict filled with each instance's path-end positions
-            in SVG user units (the same point as its end label):
-            ``{instance_name: {node_id: {"x", "y", "tangent", "departs"}}}``.
-            ``tangent`` is the direction of travel in the same degrees ``draw_styled_path``
-            uses. ``departs`` is true at the path start and false at the path end.
-        connector_node_ids: optional set of harness connector-node ids. A same-node
-            trace turns around on nodes outside that set (the generated ``far``
-            stub) as well as on ``wirejunction-`` nodes, so two loopbacks on one
-            connector take separate lanes. With the set omitted, only
-            ``wirejunction-`` nodes are free ends.
-            A trace whose ends are the same node is drawn out one segment to the
-            nearest free end — the adjacent free node on the shortest segment
-            (model ``length``, else 2D distance) — and back on the next lane (a short local U when that connector
-            has no stub). Both contacts are kept: the node entry is the outbound
-            contact, and ``__self_hop__`` holds ``start`` (from-channel) and
-            ``end`` (to-channel).
+    **Args:**
+    - `input_instances` (list): Instance dicts, each with:
+        ``instance_name`` (str); from/to node fields (see ``from_node_id_field`` /
+        ``to_node_id_field``); optional ``appearance`` (dict or str passed to
+        ``draw_styled_path``; missing, empty, or without ``base_color`` draws the
+        rainbow placeholder); optional ``print_name`` (label at the midpoint of each
+        long sub-segment), ``print_name_at_end_a`` (label at the start of the path)
+        and ``print_name_at_end_b`` (label at the end). Omit a label field to draw
+        no label there.
+    - `input_network_2D` (dict): ``{'nodes': {node_id: {'x': float, 'y': float}},
+        'segments': {seg_uuid: {'node_at_end_a': node_id, 'node_at_end_b': node_id,
+        'waypoints': optional [{'x', 'y'}, ...] interior stations from A to B}}}``.
+    - `stroke_width` (float): Inches, passed to ``draw_styled_path`` as
+        ``stroke_width_inches`` (x96 for the SVG stroke-width).
+    - `segment_spacing` (float): Lateral spread between parallel wires at shared
+        nodes, in input units.
+    - `min_label_segment_length` (float): Shortest sub-segment that gets a midpoint
+        label, in input units.
+    - `label_font_size` (float): SVG user units for ``label_svg`` (same space as node
+        x/y). Block diagram callers should pass inches x 96 so text scales like
+        stroke (e.g. ``0.5 * 96`` with ``stroke_width=0.5``).
+    - `from_node_id_field` (str | None): Instance field whose value is the full
+        from-node ID. None falls back to
+        ``f"{this_harness_from_device_refdes}.{this_harness_from_device_connector_name}"``.
+    - `to_node_id_field` (str | None): Instance field whose value is the full
+        to-node ID. None falls back to
+        ``f"{this_harness_to_device_refdes}.{this_harness_to_device_connector_name}"``.
+    - `trace_group_opacity` (float | None): Opacity for each trace ``<g>`` (e.g.
+        ``1`` for fully opaque on save). None writes no ``opacity`` attribute.
+    - `endpoint_contacts` (dict | None): Filled with each instance's path-end
+        positions in SVG user units (the same point as its end label):
+        ``{instance_name: {node_id: {"x", "y", "tangent", "departs"}}}``.
+        ``tangent`` is the direction of travel in the same degrees
+        ``draw_styled_path`` uses. ``departs`` is true at the path start and false
+        at the path end.
+    - `connector_node_ids` (set | None): Harness connector-node ids. A same-node
+        trace turns around on nodes outside that set (the generated ``far`` stub)
+        as well as on ``wirejunction-`` nodes, so two loopbacks on one connector
+        take separate lanes. With the set omitted, only ``wirejunction-`` nodes are
+        free ends. A trace whose ends are the same node is drawn out one segment to
+        the nearest free end (the adjacent free node on the shortest segment, by
+        model ``length``, else 2D distance) and back on the next lane (a short
+        local U when that connector has no stub). Both contacts are kept: the node
+        entry is the outbound contact, and ``__self_hop__`` holds ``start``
+        (from-channel) and ``end`` (to-channel).
+    - `min_turn_radius` (float | None): Smallest circle traces turn on where they
+        pass between two segments, in input units. None uses
+        ``_TRACE_MIN_TURN_RADIUS_SPACINGS`` lane spacings.
 
-    Returns:
-        str: raw SVG markup for all paths and labels (no <svg> wrapper). Each trace is
-        wrapped in ``<g id="…" data-harnice-trace-label="…" [opacity="…"]>`` using ``instance_name`` for the
-        trace group name attribute.
+    **Returns:**
+    - `str`: Raw SVG markup for all paths and labels (no ``<svg>`` wrapper). Each
+      trace is wrapped in ``<g id="..." data-harnice-trace-label="..." [opacity="..."]>``
+      using ``instance_name`` for the trace group name attribute.
 
-    Raises:
-        ValueError if a required node or path is not found in the network.
+    **Raises:**
+    - `ValueError`: If a required node or path is not found in the network.
     """
     graph = input_network_2D
     appearance_cache = {}
@@ -2152,7 +2386,6 @@ def draw_segments_across_paths(
     # Same-node hops are drawn as an out-and-back. The two lanes are extra paths
     # so the offsetter spaces them; they are not drawn as their own traces.
     self_hops = {}
-    extra_lane_names = []
 
     for instance in input_instances:
         inst_name = instance.get("instance_name")
@@ -2218,7 +2451,6 @@ def draw_segments_across_paths(
                         for direction in reversed(out_dirs)
                     ],
                 }
-                extra_lane_names.extend((out_name, back_name))
                 plan["out_name"] = out_name
                 plan["back_name"] = back_name
             self_hops[inst_name] = plan
@@ -2276,18 +2508,9 @@ def draw_segments_across_paths(
     # --- Phase 2: constant lateral offsets at every node ---
     # points_to_pass_through[node_id][seg_uuid][inst_name] = {'x': ..., 'y': ... (Y-flipped)}
     # lane_offsets[seg_uuid][inst_name] = signed offset used for waypoints too.
-    name_harness = {}
-    for instance in input_instances:
-        inst_name = instance.get("instance_name") or ""
-        harness_name = (instance.get("harness") or "").strip()
-        if not harness_name:
-            route_names = [
-                (n or "").strip() for n in (instance.get("route_harnesses") or []) if (n or "").strip()
-            ]
-            if len(route_names) == 1:
-                harness_name = route_names[0]
-        if inst_name:
-            name_harness[inst_name] = harness_name
+    seg_lane_offsets = _layout_segment_lanes(
+        graph, input_instances, instance_paths, segment_spacing
+    )
 
     points_to_pass_through = {}
     lane_offsets = {}
@@ -2295,6 +2518,7 @@ def draw_segments_across_paths(
     for node_id, node_coords in graph["nodes"].items():
         node_segments = []
         node_segment_angles = []
+        node_segment_lengths = {}
         flip_sort = {}
         other_node_of_seg = {}
 
@@ -2322,6 +2546,7 @@ def draw_segments_across_paths(
             dy = other["y"] - node_coords["y"]
             node_segments.append(seg_uuid)
             node_segment_angles.append(math.degrees(math.atan2(dy, dx)))
+            node_segment_lengths[seg_uuid] = math.hypot(dx, dy)
             other_node_of_seg[seg_uuid] = other_id
 
         if not node_segments:
@@ -2330,30 +2555,12 @@ def draw_segments_across_paths(
         seg_instances = {}
         any_trace = False
         for seg_uuid in node_segments:
-            instances_using_segment = []
-            for instance in input_instances:
-                name = instance.get("instance_name")
-                if seg_uuid in instance_paths.get(name, {}).get("path_segments", []):
-                    instances_using_segment.append(name)
-            for name in extra_lane_names:
-                if seg_uuid in instance_paths.get(name, {}).get("path_segments", []):
-                    instances_using_segment.append(name)
+            # Lane order runs a -> b; the b end sees it reversed.
+            instances_using_segment = list(seg_lane_offsets.get(seg_uuid) or {})
             if not instances_using_segment:
                 seg_instances[seg_uuid] = []
                 continue
             any_trace = True
-            instances_using_segment.sort(
-                key=lambda name, seg_uuid=seg_uuid: (
-                    (
-                        name_harness.get(str(name).split("#", 1)[0])
-                        or name_harness.get(name)
-                        or "",
-                        name,
-                    )
-                    if (graph["segments"].get(seg_uuid) or {}).get("kind") == "bus"
-                    else (name,)
-                )
-            )
             if flip_sort.get(seg_uuid):
                 instances_using_segment = instances_using_segment[::-1]
             seg_instances[seg_uuid] = instances_using_segment
@@ -2366,6 +2573,7 @@ def draw_segments_across_paths(
             "y": node_coords["y"],
             "segments": node_segments,
             "angles": dict(zip(node_segments, node_segment_angles)),
+            "lengths": node_segment_lengths,
             "flip_sort": flip_sort,
             "other_node": other_node_of_seg,
             "seg_instances": seg_instances,
@@ -2376,13 +2584,41 @@ def draw_segments_across_paths(
     seg_radius = {}
     for info in node_incident.values():
         for seg_uuid in info["segments"]:
-            count = len(info["seg_instances"].get(seg_uuid) or [])
-            seg_radius[seg_uuid] = max(count - 1, 0) / 2.0 * segment_spacing / fan
+            widest = max(
+                (abs(o) for o in (seg_lane_offsets.get(seg_uuid) or {}).values()),
+                default=0.0,
+            )
+            seg_radius[seg_uuid] = widest / fan
 
+    min_turn = (
+        _TRACE_MIN_TURN_RADIUS_SPACINGS * segment_spacing
+        if min_turn_radius is None
+        else float(min_turn_radius)
+    )
+    # Nodes where a multi-ch junction trace ends. Their lanes must stay close
+    # enough to the node for the junction dot to join them.
+    # Junction lanes that end at a node: (node, trace name).
+    junction_ends = {
+        (node, inst.get("instance_name"))
+        for inst in input_instances
+        if (inst.get("multi_ch_junction_id") or "").strip()
+        for node in (inst.get("from_node_id"), inst.get("to_node_id"))
+    }
+    junction_nodes = {node for node, _name in junction_ends}
     for node_id, info in node_incident.items():
         radius = 0.0
         if info["degree"] >= 2:
             radius = max(seg_radius.get(seg, 0.0) for seg in info["segments"])
+            # A circle only as wide as the bundle makes turns between segments
+            # too tight to read. Widen it, but keep it well inside the shortest
+            # segment here. A U-turn on one segment still reaches the node.
+            traced = [seg for seg in info["segments"] if info["seg_instances"].get(seg)]
+            if len(traced) >= 2 and node_id not in junction_nodes:
+                shortest = min(info["lengths"].get(seg, 0.0) for seg in info["segments"])
+                radius = max(
+                    radius,
+                    min(min_turn, 0.4 * shortest),
+                )
         for seg_uuid in info["segments"]:
             instances_using_segment = info["seg_instances"].get(seg_uuid) or []
             if not instances_using_segment:
@@ -2390,14 +2626,21 @@ def draw_segments_across_paths(
             seg_angle = math.radians(info["angles"][seg_uuid])
             ax, ay = math.cos(seg_angle), math.sin(seg_angle)
             px, py = -ay, ax
-            offsets = _trace_lateral_offsets(
-                len(instances_using_segment), segment_spacing
-            )
-            for inst_name, center_offset in zip(instances_using_segment, offsets):
-                # End-a order is the a_to_b lane; b_to_a travel negates it.
-                if not info["flip_sort"].get(seg_uuid):
+            for inst_name in instances_using_segment:
+                # Offsets are a -> b; seen from the b end they are negated.
+                center_offset = seg_lane_offsets[seg_uuid][inst_name]
+                if info["flip_sort"].get(seg_uuid):
+                    center_offset = -center_offset
+                else:
                     lane_offsets.setdefault(seg_uuid, {})[inst_name] = center_offset
-                along = math.sqrt(max(radius * radius - center_offset * center_offset, 0.0))
+                lane_radius = radius
+                if (node_id, inst_name) in junction_ends:
+                    # A junction lane ends on this circle. Past a short
+                    # segment's far end it would hook back to the junction dot.
+                    lane_radius = min(radius, 0.45 * info["lengths"].get(seg_uuid, 0.0))
+                along = math.sqrt(
+                    max(lane_radius * lane_radius - center_offset * center_offset, 0.0)
+                )
                 x_pt = info["x"] + along * ax + center_offset * px
                 y_pt = info["y"] + along * ay + center_offset * py
                 points_to_pass_through.setdefault(node_id, {}).setdefault(
@@ -2427,7 +2670,48 @@ def draw_segments_across_paths(
             if key in seen_dot:
                 continue
             seen_dot.add(key)
-            junction_dots.append((info["x"], info["y"], 0.0, jid))
+            # Lanes end on a circle around the node, offset by the other traces
+            # sharing each segment. Each signal joins only itself, at its own
+            # dot: its lanes meet where they cross when carried on along their
+            # own segments (a harness or channel junction has one signal). A
+            # stub runs each lane straight along its axis to beside its
+            # signal's meeting point, then into it.
+            ends_by_signal = {}
+            for seg_uuid in segs:
+                for inst_name in info["seg_instances"].get(seg_uuid) or []:
+                    inst = inst_by_name.get(inst_name) or {}
+                    if (inst.get("multi_ch_junction_id") or "").strip() != jid:
+                        continue
+                    pt = ((points_to_pass_through.get(node_id) or {}).get(seg_uuid) or {}).get(
+                        inst_name
+                    )
+                    if not pt:
+                        continue
+                    angle = math.radians(info["angles"][seg_uuid])
+                    signal = (inst.get("signal_of_channel_type") or "").strip()
+                    ends_by_signal.setdefault(signal, []).append(
+                        (pt["x"], -pt["y"], inst_name, math.cos(angle), math.sin(angle))
+                    )
+            for signal in sorted(ends_by_signal):
+                ends = ends_by_signal[signal]
+                crossings = []
+                for i, (x1, y1, _n1, dx1, dy1) in enumerate(ends):
+                    for x2, y2, _n2, dx2, dy2 in ends[i + 1 :]:
+                        cross = dx1 * dy2 - dy1 * dx2
+                        if abs(cross) < 1e-6:
+                            continue
+                        t = ((x2 - x1) * dy2 - (y2 - y1) * dx2) / cross
+                        crossings.append((x1 + t * dx1, y1 + t * dy1))
+                points = crossings or [(e[0], e[1]) for e in ends]
+                mx = sum(x for x, _ in points) / len(points)
+                my = sum(y for _, y in points) / len(points)
+                stubs = []
+                for ex, ey, inst_name, ux, uy in ends:
+                    along = (mx - ex) * ux + (my - ey) * uy
+                    stubs.append(
+                        (inst_name, ex, ey, ex + along * ux, ey + along * uy, mx, my)
+                    )
+                junction_dots.append((mx, my, stubs, jid, signal))
 
     # --- Phase 3: Assemble point chains, draw paths and labels ---
     svg_elements = []
@@ -2611,36 +2895,72 @@ def draw_segments_across_paths(
         )
 
     if junction_dots:
-        dots_by_jid = {}
-        for cx, cy, radius, jid in junction_dots:
-            dots_by_jid.setdefault(jid, []).append((cx, cy, radius))
+        # Stubs belong to their own traces, so they show, hide and highlight
+        # with them. They go before the dots so the dots paint over them.
+        for _cx, _cy, stubs, _jid, _signal in junction_dots:
+            for inst_name, ex, ey, fx, fy, mx, my in stubs:
+                if math.hypot(ex - mx, ey - my) < 1e-9:
+                    continue
+                inst = inst_by_name.get(inst_name) or {}
+                color = (
+                    _resolved_trace_appearance(inst, appearance_cache) or {}
+                ).get("base_color") or "#000000"
+                width = _drawn_trace_stroke_px(inst, stroke_width, appearance_cache)
+                esc_inst = _svg_xml_attr_escape(inst_name)
+                svg_elements.append(
+                    f'<g data-harnice-trace-label="{esc_inst}" opacity="1">\n'
+                    f'<path class="multi-ch-junction-stub" '
+                    f'd="M {ex:.4f},{ey:.4f} L {fx:.4f},{fy:.4f} L {mx:.4f},{my:.4f}" '
+                    f'fill="none" stroke="{color}" stroke-width="{width:.4f}" '
+                    f'stroke-linecap="round" stroke-linejoin="round"/>\n</g>'
+                )
+        dots_by_key = {}
+        for cx, cy, _stubs, jid, signal in junction_dots:
+            dots_by_key.setdefault((jid, signal), []).append((cx, cy))
         dot_parts = ['<g id="multi-ch-junction-dots" pointer-events="none">']
-        for jid, dots in dots_by_jid.items():
+        for (jid, signal), dots in dots_by_key.items():
+            # One dot per signal, labelled jid.signal, shown with that signal.
             esc_jid = _svg_xml_attr_escape(jid)
-            esc_label = _svg_xml_attr_escape(f"multi-ch-junction-{jid}-dot")
+            esc_label = _svg_xml_attr_escape(
+                f"multi-ch-junction-{jid}-{signal}-dot" if signal else f"multi-ch-junction-{jid}-dot"
+            )
+            text = f"{jid}.{signal}" if signal else jid
             dot_parts.append(
                 f'<g data-harnice-trace-label="{esc_label}" '
                 f'data-harnice-junction="{esc_jid}" opacity="1">'
             )
-            for cx, cy, _cluster_r in dots:
+            # Colored like its trace labels when all its traces share one
+            # color, else the blue dot with white text.
+            colored = [
+                _resolved_trace_appearance(inst, appearance_cache)
+                for inst in input_instances
+                if (inst.get("multi_ch_junction_id") or "").strip() == jid
+                and (inst.get("signal_of_channel_type") or "").strip() == signal
+            ]
+            colors = {(a or {}).get("base_color") for a in colored}
+            dot_appearance = colored[0] if len(colors) == 1 and None not in colors else None
+            dot_ink, dot_fill, dot_outline = _label_square_colors(
+                dot_appearance, "#ffffff", "#3a6ea5", "black"
+            )
+            for cx, cy in dots:
                 r = _multi_ch_junction_dot_radius(
                     jid, input_instances, stroke_width, appearance_cache
                 )
                 sw = max(r * 0.12, 0.04)
-                nchar = max(len(jid), 1)
+                nchar = max(len(text), 1)
                 font = min(r * 1.05, (r * 1.7) / (nchar * 0.55))
-                text_escaped = escape_svg_text(jid)
+                text_escaped = escape_svg_text(text)
                 dot_parts.append(
                     f'<circle class="multi-ch-junction-dot" '
                     f'data-harnice-junction="{esc_jid}" '
-                    f'cx="{cx}" cy="{cy}" r="{r:.4f}" fill="#3a6ea5" stroke="black" '
+                    f'cx="{cx}" cy="{cy}" r="{r:.4f}" fill="{dot_fill}" stroke="{dot_outline}" '
                     f'stroke-width="{sw:.4f}"/>'
                 )
                 dot_parts.append(
                     f'<text class="multi-ch-junction-dot-label" '
                     f'data-harnice-junction="{esc_jid}" '
                     f'x="{cx}" y="{cy}" text-anchor="middle" font-size="{font:.4f}" '
-                    f'style="fill:#ffffff;dominant-baseline:middle;font-weight:normal;'
+                    f'style="fill:{dot_ink};dominant-baseline:middle;font-weight:normal;'
                     f'font-family:Arial, Helvetica, sans-serif">{text_escaped}</text>'
                 )
             dot_parts.append("</g>")

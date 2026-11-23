@@ -1,0 +1,45 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/data/signals_list.schema.json",
+  "version": "0.12.2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harnice signals list",
+  "x-harnice-format": "tsv",
+  "x-harnice-file": "signals.tsv in a device revision folder",
+  "description": "Every signal going into or out of a device or disconnect. One row of the TSV file. The header row holds these column names.",
+  "type": "object",
+  "properties": {
+    "channel_id": {
+      "type": "string",
+      "description": "the channel this row belongs to; the same id on every signal of that channel"
+    },
+    "repeat_channel_id": {
+      "type": "string",
+      "description": "which endpoint, when the channel is a passthrough with two ends; the two repeats must differ; blank when the channel has one endpoint"
+    },
+    "channel_type": {
+      "type": "string",
+      "description": "electrical information only (signals, direction, limits). Must not specify a connector type. Every signal name it declares must be appended for this endpoint, and the string must parse as a channel type"
+    },
+    "signal": {
+      "type": "string",
+      "description": "signal name; one of the names declared by channel_type"
+    },
+    "cavity": {
+      "type": "string",
+      "description": "pin, socket, or stud this signal uses on its connector; required, and unique on that connector"
+    },
+    "connector_id": {
+      "type": "string",
+      "description": "the connector that holds this signal; every signal of one endpoint uses the same connector"
+    },
+    "device_connector_mpn": {
+      "type": "string",
+      "description": "manufacturer part number of the device-side connector; set this or harness_connector_mpn, not both, and use the same choice for every row of that connector"
+    },
+    "harness_connector_mpn": {
+      "type": "string",
+      "description": "manufacturer part number of the harness-side connector; set this or device_connector_mpn, not both"
+    }
+  },
+  "additionalProperties": true
+}

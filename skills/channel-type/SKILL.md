@@ -23,8 +23,10 @@ the procedure. Then go back to the skill you came from and use the new id.
 One device is `skills/device-signals-list/SKILL.md`. A catalog of devices is
 `skills/part-family/SKILL.md`.
 
-Read `project_types/_channel_type.md` for `chtype.signals` and
-`chtype.compatibles`. The documentation is in the command-line package
+Read `concepts/channel_types.md` for what a channel type is. The
+arguments of `chtype.signals` and `chtype.compatibles` are in
+`schema/api/chtype.json` (`harnice --schema` prints the schema folder; a
+clone keeps it at `src/harnice/schema/`). The documentation is in the command-line package
 (`harnice --docs`) or, in a clone of
 https://github.com/harnice/harnice-cli, at `src/harnice/docs/`. Start with
 `index.md`. The same pages are at https://harnice.io/ when you can reach the

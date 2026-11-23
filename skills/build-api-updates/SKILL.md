@@ -183,7 +183,7 @@ Modules such as `fileio`, other attributes, and names starting with `_` are
 refused, and the text stays as written with a warning. A symbol that
 showed a value worked out with a module must have `build.py` store that
 value in a plain name, then show `{name}`. The full list is under "Showing
-values on the symbol" in `docs/fragments/configurations.md`.
+values on the symbol" in `docs/concepts/device_configurations.md`.
 
 **Behavior:** a conductor's `appearance`, copied from its cable's
 `conductors.tsv`, is a dict instead of Python-literal text. A segment

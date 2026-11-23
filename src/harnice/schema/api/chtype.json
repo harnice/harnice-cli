@@ -1,0 +1,127 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/chtype.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: chtype",
+  "description": "Public functions of harnice.project_types.chtype. A build.py calls them as chtype.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "chtype",
+  "python_module": "harnice.project_types.chtype",
+  "topics": [
+    "Channel types"
+  ],
+  "functions": [
+    {
+      "id": "chtype.parse",
+      "summary": "Use this when a build has a channel type as stored text and needs the (channel_type_id, lib_repo) pair.",
+      "description": "Convert stored string into a tuple (chid:int, lib_repo:str).\nHandles both single tuples and extracts first tuple from lists.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "val": {}
+        },
+        "required": [
+          "val"
+        ]
+      }
+    },
+    {
+      "id": "chtype.signals",
+      "summary": "Use this when a system or device build needs the signal names declared for one channel type.",
+      "description": "Return the list of signal names associated with a specific channel type.\n\n**Args**\n\n- `channel_type`: Channel type identifier in standard tuple format\n    `(channel_type_id, lib_repo)` or any string representation that `parse`\n    can understand.\n\n**Returns**\n\n- `list[str]`: List of signal names from the `signals` column of\n    `channel_types.tsv` for the matching `channel_type_id`. If the column is\n    blank or the channel type cannot be found, returns an empty list.\n\n**Data format**\n\n- The `signals` column is expected to be a comma-separated string, for\n    example: `\"CAN_H, CAN_L, SHIELD\"`.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_type": {}
+        },
+        "required": [
+          "channel_type"
+        ]
+      }
+    },
+    {
+      "id": "chtype.channel_default_appearance",
+      "summary": "Use this when a drawing needs the default appearance of one channel type's trace and card.",
+      "description": "Optional default appearance for this channel type's channel trace and card.\n\nReads ``channel_default_appearance`` from the `channel_types.tsv` at the\nroot of the library named by this channel type's `lib_repo`. The cell is a\nPython dict literal, parsed with ``ast.literal_eval`` (see `appearance.parse`).\nExample: ``{'base_color': '#D59A10'}``. A blank cell returns ``None``.\n\nA channel trace (``item_type`` ``channel`` or ``harness-channel``) and the\nchannel card in the connectors view use this appearance. A circuit trace uses\n`signal_default_appearances` for its ``signal_of_channel_type`` instead.\n\nAn instance ``appearance`` that already includes ``base_color`` is the\nappearance drawn for that trace. Traces are drawn when the project is built.\nThe connectors view reads this column when the page opens. A trace whose\nresolved appearance has no ``base_color`` is the rainbow placeholder. A\nchannel card with no ``base_color`` keeps the console palette.\n\nThe dict is an engineering appearance: ``base_color`` plus any of\n``outline_color``, ``parallelstripe``, ``perpstripe``, and ``twisted``.\n\n**Args**\n\n- `channel_type`: Channel type identifier in standard tuple format\n    `(channel_type_id, lib_repo)` or any string representation that `parse`\n    can understand.\n\n**Returns**\n\n- `dict` or `None`: Parsed appearance, or ``None`` when the cell is empty\n    or the channel type cannot be found.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_type": {}
+        },
+        "required": [
+          "channel_type"
+        ]
+      }
+    },
+    {
+      "id": "chtype.signal_default_appearances",
+      "summary": "Use this when a drawing needs the default appearance of each signal on one channel type.",
+      "description": "Optional default appearance for each signal of this channel type.\n\nReads ``signal_default_appearances`` from the `channel_types.tsv` at the\nroot of the library named by this channel type's `lib_repo`. The cell is a\nPython dict literal, parsed with ``ast.literal_eval``: signal name to\nappearance dict. Example:\n``{'pos': {'base_color': '#E24B4A'}, 'neg': {'base_color': '#2E6B9F'}}``.\nA blank cell returns ``{}``. Names that are not themselves dicts are dropped.\nSignal names match the ``signals`` column.\n\nA circuit trace uses the entry for its ``signal_of_channel_type``. The\nconnectors view uses the same entry for that signal's bar. A channel trace\nuses `channel_default_appearance`.\n\nAn instance ``appearance`` that already includes ``base_color`` is the\nappearance drawn for that trace. Traces are drawn when the project is built.\nThe connectors view reads this column when the page opens. A trace whose\nresolved appearance has no ``base_color`` is the rainbow placeholder. A\nsignal bar with no ``base_color`` keeps the console palette.\n\nEach value is an engineering appearance: ``base_color`` plus any of\n``outline_color``, ``parallelstripe``, ``perpstripe``, and ``twisted``.\n\n**Args**\n\n- `channel_type`: Channel type identifier in standard tuple format\n    `(channel_type_id, lib_repo)` or any string representation that `parse`\n    can understand.\n\n**Returns**\n\n- `dict`: Signal name to appearance dict. Empty when unset or when the\n    channel type cannot be found.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_type": {}
+        },
+        "required": [
+          "channel_type"
+        ]
+      }
+    },
+    {
+      "id": "chtype.compatibles",
+      "summary": "Use this when a system build needs the channel types declared compatible with one channel type, not including that type itself.",
+      "description": "Look up other channel types that are declared as compatible with the given\nchannel type.\n\n**Args**\n\n- `channel_type`: Channel type identifier in standard tuple format\n    `(channel_type_id, lib_repo)` or any string representation that `parse`\n    can understand.\n\n**Returns**\n\n- `list[tuple[int, str]]`: List of `(channel_type_id, lib_repo)` tuples taken\n    directly from the `compatible_channel_types` column of `channel_types.tsv`.\n    Returns an empty list if no compatibles are defined or if the channel type\n    cannot be found.\n\n**Data format**\n\n- The `compatible_channel_types` column must be an AST-parseable Python value:\n    - Single tuple: `(1, \"library_repo\")`\n    - List of tuples: `[(1, \"library_repo\"), (2, \"library_repo\")]`",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_type": {}
+        },
+        "required": [
+          "channel_type"
+        ]
+      }
+    },
+    {
+      "id": "chtype.is_or_is_compatible_with",
+      "summary": "Use this when a system build is validating or mapping channels and this channel type should count if it is the requested type or listed as compatible with it.",
+      "description": "Return the given channel type plus all channel types declared as compatible\nwith it.\n\n**Args**\n\n- `channel_type`: Channel type identifier in standard tuple format\n    `(channel_type_id, lib_repo)` or any string representation that `parse`\n    can understand.\n\n**Returns**\n\n- `list[tuple[int, str]]`: List of `(channel_type_id, lib_repo)` tuples where\n    the first entry is the parsed `channel_type` itself and the remaining\n    entries are the compatibles returned by `compatibles(channel_type)`.\n\n**Typical use**\n\n- Use this when validating or mapping channels and you want to treat a\n    channel type as valid if it is either exactly the requested type or\n    explicitly listed as compatible with it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_type": {}
+        },
+        "required": [
+          "channel_type"
+        ]
+      }
+    },
+    {
+      "id": "chtype.attribute",
+      "summary": "Use this when a system or device build needs an extra column from channel_types.tsv for one channel type.",
+      "description": "Read any additional column from `channel_types.tsv` for a given channel\ntype.\n\n**Args**\n\n- `channel_type`: Channel type identifier in standard tuple format\n    `(channel_type_id, lib_repo)` or any string representation that `parse`\n    can understand.\n- `attribute`: Column header name in `channel_types.tsv` for the value you\n    want to read (for example `\"description\"`, `\"notes\"`, `\"voltage_rating\"`).\n\n**Returns**\n\n- `Any`: Value stored in the requested `attribute` column for the matching\n    `channel_type_id`. Returns an empty list `[]` if the channel type cannot\n    be found.\n\n**Notes**\n\n- Reads `<library_root>/channel_types.tsv` (same file as `path()`).\n- Use this for any per-channel-type metadata you've added as extra columns\n    beyond the core ones like `channel_type_id`, `signals`, and\n    `compatible_channel_types`.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_type": {},
+          "attribute": {}
+        },
+        "required": [
+          "channel_type",
+          "attribute"
+        ]
+      }
+    },
+    {
+      "id": "chtype.path",
+      "summary": "Use this when a build needs the path of channel_types.tsv for one channel type's library checkout.",
+      "description": "Resolve the on-disk path to the `channel_types.tsv` file for a given\nchannel type.\n\n**Args**\n\n- `channel_type`: Channel type identifier in standard tuple format\n    `(channel_type_id, lib_repo)` or any string representation that `parse`\n    can understand (for example `\"(5, 'https://github.com/harnice/harnice-general-library')\"`).\n\n**Returns**\n\n- `str`: Absolute path to `channel_types.tsv` at the root of the library\n    repository that owns the given channel type.\n\n**Notes**\n\n- This does **not** filter rows; it only locates the TSV file that defines\n    all channel types for the given `lib_repo`.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_type": {}
+        },
+        "required": [
+          "channel_type"
+        ]
+      }
+    }
+  ]
+}

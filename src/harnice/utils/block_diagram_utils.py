@@ -26,6 +26,9 @@ _SVG_DEVICES_PARENT_GROUP_IDS = frozenset({"devices"})
 BD_APPLIED_TRACES_GROUP_ID = "applied-traces"
 BD_CHANNEL_TRACES_GROUP_ID = "channel_traces"
 BD_CIRCUIT_TRACES_GROUP_ID = "circuit_traces"
+# Saved with display="none" so drawings and symbols never show it. The console
+# shows it only in the Analyze harnesses view.
+BD_HARNESS_TRACES_GROUP_ID = "harness_traces"
 
 
 def blank_block_diagram_symbol_svg(contents_id):
@@ -1088,7 +1091,9 @@ def _build_harness_network_graph_from_block_diagram(root, parent_map):
     return {"nodes": nodes, "segments": segments}
 
 
-def replace_block_diagram_applied_traces(svg_text, channel_inner_markup, circuit_inner_markup):
+def replace_block_diagram_applied_traces(
+    svg_text, channel_inner_markup, circuit_inner_markup, harness_inner_markup=""
+):
     def svg_markup_equivalent(a, b):
         """True when two SVG markup fragments have the same element tree."""
         a = (a or "").strip()
@@ -1104,7 +1109,7 @@ def replace_block_diagram_applied_traces(svg_text, channel_inner_markup, circuit
             return False
         return svg_subtree_signature(ea) == svg_subtree_signature(eb)
 
-    def _applied_traces_block(channel_inner_markup, circuit_inner_markup):
+    def _applied_traces_block(channel_inner_markup, circuit_inner_markup, harness_inner_markup):
         def indent_inner_markup(markup, inner_spaces):
             if not (markup or "").strip():
                 return ""
@@ -1133,7 +1138,8 @@ def replace_block_diagram_applied_traces(svg_text, channel_inner_markup, circuit
 
         ch_raw = (channel_inner_markup or "").strip()
         cir_raw = (circuit_inner_markup or "").strip()
-        if not ch_raw and not cir_raw:
+        har_raw = (harness_inner_markup or "").strip()
+        if not ch_raw and not cir_raw and not har_raw:
             return ""
 
         ch_body = indent_inner_markup(channel_inner_markup or "", 4) if ch_raw else ""
@@ -1150,6 +1156,10 @@ def replace_block_diagram_applied_traces(svg_text, channel_inner_markup, circuit
         if cir_body:
             inner_lines.extend(cir_body.split("\n"))
         inner_lines.append("  </g>")
+        if har_raw:
+            inner_lines.append(f'  <g id="{BD_HARNESS_TRACES_GROUP_ID}" display="none">')
+            inner_lines.extend(indent_inner_markup(harness_inner_markup, 4).split("\n"))
+            inner_lines.append("  </g>")
         inner_lines.append("</g>")
         block_core = "\n".join(inner_lines) + "\n"
 
@@ -1176,7 +1186,9 @@ def replace_block_diagram_applied_traces(svg_text, channel_inner_markup, circuit
                 end += 1
         return start, end
 
-    block = _applied_traces_block(channel_inner_markup, circuit_inner_markup)
+    block = _applied_traces_block(
+        channel_inner_markup, circuit_inner_markup, harness_inner_markup
+    )
     existing = find_svg_element_span(svg_text, BD_APPLIED_TRACES_GROUP_ID)
     if existing is not None:
         start, end = _applied_traces_replace_span(svg_text, existing)

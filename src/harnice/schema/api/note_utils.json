@@ -1,0 +1,273 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/note_utils.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: note_utils",
+  "description": "Public functions of harnice.utils.note_utils. A build.py calls them as note_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "note_utils",
+  "python_module": "harnice.utils.note_utils",
+  "topics": [
+    "General"
+  ],
+  "functions": [
+    {
+      "id": "note_utils.new_note",
+      "summary": "Use this when a harness build needs a note instance created or updated.",
+      "description": "Creates or updates a note instance.\n\nBehavior:\n- If a note with identical (note_type, note_text) already exists:\n    * If either existing or new affectedinstances is empty → ERROR.\n    * Else → merge affectedinstances into existing note, DO NOT create a new one.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "note_type": {
+            "description": "Kind of note, such as ``build_note`` or ``rev_change_callout``. Also used as the shape part number when ``shape_mpn`` is omitted."
+          },
+          "note_text": {
+            "description": "Note body. A note with the same type and text is updated instead of created again."
+          },
+          "note_number": {
+            "description": "Number stored on the note. Optional.",
+            "default": null
+          },
+          "bubble_text": {
+            "description": "Text drawn in the bubble (``print_name``). Optional.",
+            "default": null
+          },
+          "shape_mpn": {
+            "description": "Library part for the note shape. Optional; defaults to ``note_type``.",
+            "default": null
+          },
+          "shape_lib_subpath": {
+            "description": "Library subpath of the shape. Optional; defaults to ``flagnotes/``.",
+            "default": "flagnotes/"
+          },
+          "shape_lib_repo": {
+            "description": "Library repository URL, or ``\"local\"``. Optional; defaults to the general library, https://github.com/harnice/harnice-general-library.",
+            "default": "https://github.com/harnice/harnice-general-library"
+          },
+          "affectedinstances": {
+            "description": "Instance names this note applies to. Optional on a new note. When a note with the same type and text already exists, both this list and the existing one must be non-empty so they can be merged; an empty list on either side raises.",
+            "default": null
+          }
+        },
+        "required": [
+          "note_type",
+          "note_text"
+        ]
+      }
+    },
+    {
+      "id": "note_utils.combine_notes",
+      "summary": "Use this when a harness build needs several notes folded into one note that lists every instance they covered.",
+      "description": "Combines multiple notes by merging their affected instances into one note.\n\nMerges one or more notes into a single note by combining their affected instances\nlists. The note to keep is identified by `keep_note_text`, and all notes matching\n`merge_note_texts` are merged into it and then removed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "keep_note_text": {
+            "type": "string",
+            "description": "The `note_text` value of the note to keep and merge others into."
+          },
+          "merge_note_texts": {
+            "type": "array",
+            "description": "List of `note_text` values to find and merge into the kept note."
+          },
+          "note_type": {
+            "type": "array",
+            "description": "If provided, only notes with `note_type` in this list will be considered for merging. If `None`, all notes are considered.",
+            "default": null
+          }
+        },
+        "required": [
+          "keep_note_text",
+          "merge_note_texts"
+        ]
+      }
+    },
+    {
+      "id": "note_utils.parse_note_instance",
+      "summary": "Use this when a harness build needs note_affected_instances on a note row as a Python list.",
+      "description": "Return a full copy of `instance`, with note_affected_instances as a list.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance": {
+            "description": "Note instance dict. ``note_affected_instances`` is copied when it is a list; anything else becomes an empty list. Other fields are copied unchanged."
+          }
+        },
+        "required": [
+          "instance"
+        ]
+      }
+    },
+    {
+      "id": "note_utils.assign_buildnote_numbers",
+      "summary": "Use this when a harness build needs sequential numbers written onto the build-note instances.",
+      "description": "Assigns sequential numbers to build note instances.\n\nIterates through all note instances in the instances file and assigns sequential\nnumbers to build notes. Each build note gets a unique number and that number is\nset as both the `note_number` and `print_name` fields.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "note_utils.get_lib_build_notes",
+      "summary": "Use this when a harness build needs the build notes a library part stored on one instance.",
+      "description": "Returns a copy of the instance's ``lib_build_notes`` list.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance": {
+            "description": "Instance dict. A ``lib_build_notes`` value that is not a list returns an empty list."
+          }
+        },
+        "required": [
+          "instance"
+        ]
+      }
+    },
+    {
+      "id": "note_utils.get_lib_tools",
+      "summary": "Use this when a harness build needs the tools a library part stored on one instance.",
+      "description": "Returns a copy of the instance's ``lib_tools`` list.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance": {
+            "description": "Instance dict. A ``lib_tools`` value that is not a list returns an empty list."
+          }
+        },
+        "required": [
+          "instance"
+        ]
+      }
+    },
+    {
+      "id": "note_utils.make_bom_flagnote",
+      "summary": "Use this when a harness drawing needs the flagnote dict for one instance's BOM line.",
+      "description": "Creates a BOM item flagnote dictionary for an instance.\n\nCreates a flagnote configuration dictionary that displays the BOM line number\nfor a given instance. The flagnote is positioned at the specified output\ncoordinate system of the instance.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "affected_instance": {
+            "type": "object",
+            "description": "Instance dictionary to create a flagnote for."
+          },
+          "output_csys_name": {
+            "type": "string",
+            "description": "Name of the output coordinate system where the flagnote should be positioned."
+          }
+        },
+        "required": [
+          "affected_instance",
+          "output_csys_name"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "or `None`: A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``. ``None`` when the part's library attributes set ``\"exclude_from_bom\": true`` (such as ``flying leads``): it has no BOM line, so it gets no BOM bubble."
+      }
+    },
+    {
+      "id": "note_utils.make_buildnote_flagnote",
+      "summary": "Use this when a harness drawing needs the flagnote dict that points a build note at one instance.",
+      "description": "Creates a build note flagnote dictionary linking a note to an instance.\n\nCreates a flagnote configuration dictionary that displays a build note on\na specific instance. The flagnote shows the build note's print name and is\npositioned at the specified output coordinate system of the affected instance.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "note_instance": {
+            "type": "object",
+            "description": "Build note instance dictionary."
+          },
+          "affected_instance": {
+            "type": "object",
+            "description": "Instance dictionary to attach the flagnote to."
+          },
+          "output_csys_name": {
+            "type": "string",
+            "description": "Name of the output coordinate system where the flagnote should be positioned."
+          }
+        },
+        "required": [
+          "note_instance",
+          "affected_instance",
+          "output_csys_name"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``."
+      }
+    },
+    {
+      "id": "note_utils.make_part_name_flagnote",
+      "summary": "Use this when a harness drawing needs the flagnote dict that prints one instance's part name.",
+      "description": "Creates a part name flagnote dictionary for an instance.\n\nCreates a flagnote configuration dictionary that displays the print name\nof a given instance. The flagnote is positioned at the specified output\ncoordinate system of the instance. If ``print_name`` is blank, the\ninstance name is used so accessories such as backshells still get a label.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "affected_instance": {
+            "type": "object",
+            "description": "Instance dictionary to create a flagnote for."
+          },
+          "output_csys_name": {
+            "type": "string",
+            "description": "Name of the output coordinate system where the flagnote should be positioned."
+          }
+        },
+        "required": [
+          "affected_instance",
+          "output_csys_name"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``."
+      }
+    },
+    {
+      "id": "note_utils.make_rev_change_flagnote",
+      "summary": "Use this when a harness drawing needs the flagnote dict that points a revision-change callout at one instance.",
+      "description": "Creates a revision change callout flagnote dictionary linking a note to an instance.\n\nCreates a flagnote configuration dictionary that displays a revision change\ncallout note on a specific instance. The flagnote shows the revision number\nand is positioned at the specified output coordinate system of the affected instance.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "note_instance": {
+            "type": "object",
+            "description": "Revision change callout note instance dictionary."
+          },
+          "affected_instance": {
+            "type": "object",
+            "description": "Instance dictionary to attach the flagnote to."
+          },
+          "output_csys_name": {
+            "type": "string",
+            "description": "Name of the output coordinate system where the flagnote should be positioned."
+          }
+        },
+        "required": [
+          "note_instance",
+          "affected_instance",
+          "output_csys_name"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "A flagnote dict to append to a formboard macro's ``input_instances``. This function does not write the instances file. ``output_csys_name`` is a named output on that part, such as ``flagnote-1``."
+      }
+    },
+    {
+      "id": "note_utils.make_rev_history_notes",
+      "summary": "Use this when a harness build needs revision-change callout notes taken from one revision-history row.",
+      "description": "Creates revision change callout notes based on revision history.\n\nCreates a revision change callout note for a given revision, linking it to\nthe instances affected by that revision. The note text comes from the\nrevision's update description.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "description": "Revision dictionary from revision history containing at least `'rev'` and `'revisionupdates'` fields."
+          }
+        },
+        "required": [
+          "rev"
+        ]
+      }
+    }
+  ]
+}

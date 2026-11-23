@@ -1,0 +1,191 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/circuit_utils.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: circuit_utils",
+  "description": "Public functions of harnice.utils.circuit_utils. A build.py calls them as circuit_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "circuit_utils",
+  "python_module": "harnice.utils.circuit_utils",
+  "topics": [
+    "Circuit Utils"
+  ],
+  "functions": [
+    {
+      "id": "circuit_utils.end_ports_of_circuit",
+      "summary": "Use this when a harness or system build needs the instance names at the two ends of a circuit.",
+      "description": "Returns the instance names at the end ports (port 0 and maximum port) of a circuit.\n\nFinds and returns the instance names connected to port 0 and the maximum port number\nin the specified circuit. These represent the endpoints of the circuit.\n\nInstances that carry the `circuit_id` but no `circuit_port_number` span the circuit\ninstead of sitting at a port on it, and are ignored.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "circuit_id": {
+            "type": "string",
+            "description": "Circuit ID to look up."
+          }
+        },
+        "required": [
+          "circuit_id"
+        ]
+      },
+      "returns": {
+        "type": "array",
+        "description": "A tuple of `(zero_port, max_port)` instance dicts. Either may be an empty dict if not found."
+      }
+    },
+    {
+      "id": "circuit_utils.squeeze_instance_between_ports_in_circuit",
+      "summary": "Use this when a harness or system build needs an instance inserted into a circuit between two existing ports.",
+      "description": "Inserts an instance into a circuit by shifting existing port numbers.\n\nAssigns the specified instance to a port number in the circuit, incrementing\nthe port numbers of all instances that were at or after that port number.\nCircuit instances (`item_type==\"circuit\"`) are skipped and not renumbered.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance_name": {
+            "type": "string",
+            "description": "Name of the instance to insert into the circuit."
+          },
+          "circuit_id": {
+            "type": "string",
+            "description": "Circuit ID to insert the instance into."
+          },
+          "new_circuit_port_number": {
+            "type": "integer",
+            "description": "Port number to assign to the instance. All instances at this port number or higher will have their port numbers incremented by 1."
+          }
+        },
+        "required": [
+          "instance_name",
+          "circuit_id",
+          "new_circuit_port_number"
+        ]
+      }
+    },
+    {
+      "id": "circuit_utils.instances_of_circuit",
+      "summary": "Use this when a harness or system build needs every instance of one circuit, in port order.",
+      "description": "Returns all instances in a circuit, sorted by port number.\n\nFinds all instances (excluding circuit instances themselves) that belong to\nthe specified circuit and returns them sorted numerically by their `circuit_port_number`.\nInstances with missing port numbers are sorted last (treated as `999999`).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "circuit_id": {
+            "type": "string",
+            "description": "Circuit ID to search for instances."
+          }
+        },
+        "required": [
+          "circuit_id"
+        ]
+      },
+      "returns": {
+        "type": "array",
+        "description": "List of instance dictionaries, sorted by `circuit_port_number` in ascending order."
+      }
+    },
+    {
+      "id": "circuit_utils.instance_of_circuit_port_number",
+      "summary": "Use this when a harness or system build needs the instance at one port number of a circuit.",
+      "description": "Finds the instance name at a specific port number in a circuit.\n\nSearches the instances file for an instance that matches both the `circuit_id`\nand `circuit_port_number`. The comparison is done after stripping whitespace\nand converting to strings.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "circuit_id": {
+            "type": "string",
+            "description": "Circuit ID to search."
+          },
+          "circuit_port_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "Port number to search for."
+          }
+        },
+        "required": [
+          "circuit_id",
+          "circuit_port_number"
+        ]
+      },
+      "returns": {
+        "type": "string",
+        "description": "The `instance_name` of the instance at the specified port number."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If `circuit_id` or `circuit_port_number` is blank, or if no instance is found matching both the `circuit_id` and `circuit_port_number`."
+        }
+      ]
+    },
+    {
+      "id": "circuit_utils.circuit_instance_of_instance",
+      "summary": "Use this when a harness or system build needs the circuit instance that an item belongs to.",
+      "description": "Returns the circuit instance dictionary for an instance that belongs to a circuit.\n\nFinds the circuit instance (`item_type==\"circuit\"`) that corresponds to a given\ninstance. The circuit instance has the same `circuit_id` as the instance's `circuit_id`.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance_name": {
+            "type": "string",
+            "description": "Name of the instance to find the circuit instance for."
+          }
+        },
+        "required": [
+          "instance_name"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "The circuit instance dictionary."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the circuit instance cannot be found for the given instance."
+        }
+      ]
+    },
+    {
+      "id": "circuit_utils.assign_cable_conductor",
+      "summary": "Use this when a harness build needs a conductor instance assigned to one conductor of a cable, and that cable should be imported if it is not already in the project.",
+      "description": "Assigns a conductor instance to a specific conductor in a cable.\n\nLinks a conductor instance in the project to a specific conductor within a cable\nby importing the cable from the library (if not already imported) and updating\nthe conductor instance with cable assignment information, including the conductor's\nappearance from the cable definition.\n\nThe `cable_conductor_id` uses the `(container, identifier)` format from the cable\nconductor list. The cable is imported if it doesn't exist, and the conductor\ninstance is updated with group, identifier, and appearance info.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "cable_instance_name": {
+            "type": "string",
+            "description": "Unique identifier for the cable in the project."
+          },
+          "cable_conductor_id": {
+            "type": "array",
+            "description": "Tuple of `(container, identifier)` identifying the conductor in the cable being imported."
+          },
+          "conductor_instance": {
+            "type": "string",
+            "description": "Instance name of the conductor in the project."
+          },
+          "library_info": {
+            "type": "object",
+            "description": "Dictionary containing library information with keys: `lib_repo`, `mpn`, `lib_subpath`, and optionally `used_rev`."
+          },
+          "harness": {
+            "type": "string",
+            "description": "Harness name that this cable belongs to."
+          }
+        },
+        "required": [
+          "cable_instance_name",
+          "cable_conductor_id",
+          "conductor_instance",
+          "library_info",
+          "harness"
+        ]
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the conductor has already been assigned to another instance, or if the `conductor_instance` has already been assigned to another cable."
+        }
+      ]
+    }
+  ]
+}

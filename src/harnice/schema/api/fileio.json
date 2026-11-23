@@ -1,0 +1,165 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/fileio.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: fileio",
+  "description": "Public functions of harnice.fileio. A build.py calls them as fileio.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "fileio",
+  "python_module": "harnice.fileio",
+  "topics": [
+    "Finding Files",
+    "Commands"
+  ],
+  "functions": [
+    {
+      "id": "fileio.path",
+      "summary": "Use this when a build needs the path of a file in the revision that is open, looked up by its file key (for example \"instances\" or \"revision history\").",
+      "description": "Return the full path to a file identified by its file key.\n\n* file structure dict (`state.file_structure`, or **structure_dict** if provided) is searched for a *value* equal to **target_value**. The path is built from the rev directory + **base_directory** (if any) + the key path to that value.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target_value": {},
+          "structure_dict": {
+            "default": null
+          },
+          "base_directory": {
+            "default": null
+          }
+        },
+        "required": [
+          "target_value"
+        ]
+      }
+    },
+    {
+      "id": "fileio.dirpath",
+      "summary": "Use this when a build needs the path of a folder in the revision that is open, looked up by its directory name (for example \"instance_data\" or \"contexts\").",
+      "description": "Return the full path to a directory identified by its key in the file structure.\n\nSearches the file structure (`state.file_structure` or **structure_dict**) for a\n*key* equal to **target_key** (directory names are keys; file keys are values).\nThe path is built from the rev directory + **base_directory** (if any) + the path to that key.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target_key": {},
+          "structure_dict": {
+            "default": null
+          },
+          "base_directory": {
+            "default": null
+          }
+        },
+        "required": [
+          "target_key"
+        ]
+      }
+    },
+    {
+      "id": "fileio.part_directory",
+      "summary": "Use this when a build needs the part folder of the revision that is open. The revision history file lives there.",
+      "description": "Return the part directory: the parent of the current working directory.\n\nWhen running in a revision folder (e.g. `rev1`), this is the part folder\n(e.g. `mypart`). Equivalent to `os.path.dirname(os.getcwd())`.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "fileio.rev_directory",
+      "summary": "Use this when a build needs the revision folder that is open. During harnice -b that folder is the current working directory.",
+      "description": "Return the current revision directory (the current working directory).\n\nAll project file-structure paths are resolved relative to this directory.\nSame as `os.getcwd()`.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "fileio.read_tsv",
+      "summary": "Use this when a build needs the rows of a tab-separated file, given either a file key such as \"signals list\" or a path already returned by fileio.path.",
+      "description": "Read a TSV file and return a list of row dicts (one dict per row, keys from header).\n\nIf **filepath** is an existing file path, that file is read. If not, **filepath** is\ntreated as a file key and `fileio.path(filepath)` is used to resolve the path\n(e.g. `\"instances\"` or `\"signals list\"`).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filepath": {},
+          "delimiter": {
+            "default": "\t"
+          }
+        },
+        "required": [
+          "filepath"
+        ]
+      }
+    },
+    {
+      "id": "fileio.ensure_gitignore",
+      "summary": "Use this when the runner writes the revision's ``.gitignore`` from the project type's ``gitignore_rules``. It runs during ``harnice -b``, before the script. A build script does not call this.",
+      "description": "Missing rules are appended. Rules already present are left as they are.\nAn empty list does not create a file.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "fileio.verify_revision_structure",
+      "summary": "Use this when the runner checks that the current folder is a revision and records its part number and revision. It runs before the script. A build script does not call this.",
+      "description": "Ensure the current directory is a valid revision folder and set `state.pn` and `state.rev`.\n\nCalled before building and when the console opens a project.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "fileio.harnice_root",
+      "summary": "Use this when a build needs the Harnice user-data folder, where repository locations and drawnby.json live.",
+      "description": "Return the Harnice user-data directory on this computer.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "fileio.drawnby",
+      "summary": "Use this when a build needs the name stored on this computer as the person who drew the work.",
+      "description": "Load and return the contents of the drawnby file (path from `fileio.path(\"drawnby\")`).\n\nThe drawnby file stores author/credits info on this computer.\n\nThat file should be structured like this, and this function will return exactly the same as a json object:\n```json\n{\n    \"name\": \"K SHUTT\"\n}\n```\nUse case:\n```python\nname = fileio.drawnby().get(\"name\")\n```\n\nThe CLI asks for this name on a terminal when the file does not exist yet.\nThe desktop app asks from Settings (gear) → Drawn by….",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "fileio.today",
+      "summary": "Use this when a build needs today's date as M/D/YY, such as a date on the revision that is open.",
+      "description": "Return today's date as a short string: `M/D/YY` (e.g. `2/12/25`).",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "fileio.silentremove",
+      "summary": "Use this when a build needs a file or folder deleted and should continue if that path is already gone.",
+      "description": "Remove a file or directory and its contents if it exists.\n\nNo-op if the path does not exist. Removes symlinks as files (does not follow).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filepath": {}
+        },
+        "required": [
+          "filepath"
+        ]
+      }
+    },
+    {
+      "id": "fileio.harnice_version",
+      "summary": "Use this when a revision-history row needs the Harnice version that ran the build.",
+      "description": "Return the git commit of this Harnice checkout when the application is a\nclone. Return the installed application version tag (for example ``v0.7.9``)\nwhen Harnice is an installed package or the standalone app.\n\nReturns ``\"UNKNOWN\"`` when neither a commit nor a package version can be read.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    }
+  ]
+}

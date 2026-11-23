@@ -290,7 +290,7 @@ def validate(path=None, verbose=True):
         except Exception:
             raise TypeError(
                 "Channel type is not formatted correctly. See for more: "
-                "https://harnice.io/project_types/_channel_type/"
+                "https://harnice.io/concepts/channel_types/"
             )
 
         signal = (row.get("signal") or "").strip()

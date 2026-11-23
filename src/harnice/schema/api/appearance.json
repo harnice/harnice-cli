@@ -1,0 +1,97 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/appearance.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: appearance",
+  "description": "Public functions of harnice.utils.appearance. A build.py calls them as appearance.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "appearance",
+  "python_module": "harnice.utils.appearance",
+  "topics": [
+    "Appearance"
+  ],
+  "functions": [
+    {
+      "id": "appearance.parse",
+      "summary": "Use this when a build needs an appearance dict whose colors are #rrggbb.",
+      "description": "Parse a dict or dict-string, converting color-like values to ``#rrggbb``.\n\nRuns ``ast.literal_eval`` on strings. Nested dicts and lists are walked.\nNon-color strings are left as-is. Empty or non-dict input returns ``None``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "val": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Dictionary, or a string ``ast.literal_eval`` can read as a dict."
+          }
+        },
+        "required": [
+          "val"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "Same keys with colors as ``#rrggbb``, or ``None``."
+      }
+    },
+    {
+      "id": "appearance.to_rgb",
+      "summary": "Use this when a build needs red, green, and blue from a color name, a hex string, or an appearance dict.",
+      "description": "Return ``(r, g, b)`` in 0–255 from a color name, hex string, or appearance dict.\n\nUnknown or empty values return ``(0, 0, 0)``. Appearance dicts use\n``base_color``, then ``outline_color``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "val": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ],
+            "description": "Color name, hex, or appearance dictionary."
+          }
+        },
+        "required": [
+          "val"
+        ]
+      },
+      "returns": {
+        "type": "array",
+        "description": "``(r, g, b)`` each 0–255."
+      }
+    },
+    {
+      "id": "appearance.black_or_white_to_contrast_with_color",
+      "summary": "Use this when a drawing needs black or white text chosen to contrast with a color.",
+      "description": "Return ``#ffffff`` or ``#000000``, whichever has higher WCAG contrast against the color.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ],
+            "description": "Color name, hex, or appearance dictionary."
+          }
+        },
+        "required": [
+          "color"
+        ]
+      },
+      "returns": {
+        "type": "string",
+        "description": "``#ffffff`` or ``#000000``."
+      }
+    }
+  ]
+}

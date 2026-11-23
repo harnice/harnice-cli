@@ -1,0 +1,262 @@
+---
+name: build-api-updates
+description: >-
+  Update an existing Harnice build.py (harness, system, device, part, or any
+  project) to the current build API: functions that moved, were renamed or
+  removed, changed what they return, or gained arguments, and project file
+  keys that were renamed. Use when a build fails with an AttributeError,
+  NameError, or TypeError on a Harnice call, or with an error naming an old
+  key, when I ask to upgrade or migrate build instructions or an old
+  project, or when a build was written for an older Harnice. Writing new harness build instructions uses
+  the harness-build skill. Follow this skill when it is the best match. Do
+  not ask which skill to follow. If the request is not clear, ask for
+  clarification.
+---
+
+# Update build instructions to the current build API
+
+Follow this skill when it is the best match for what I asked. Do not ask which skill to follow. If it is not clear what I am asking, ask me to clarify.
+
+Before you follow the rest of this skill, pull the latest `main` from the skills repository, https://github.com/harnice/harnice-cli. Check out `main` in that clone and pull. Read this file again after the pull. If you cannot pull, stop and tell me to pull that repository to the latest `main`. Wait until I have, then read this file again from that `main`.
+
+## How to update a build.py
+
+- Open the project's `build.py`. Search it for every call named in the
+  change log below.
+- Apply each matching entry, oldest first, so a call that changed twice
+  ends up at its newest form.
+- Some entries also rename a key in project files, such as
+  `attributes.json`. Make those edits before you build, in every file the
+  entry names, including the ones under `instance_data/`. This is the only
+  time you edit a file under `instance_data/` by hand.
+- Change only the calls an entry names. Keep my own rules, values,
+  comments, and layout.
+- For an entry marked **behavior**, read what changed and check that the
+  script still does what I meant. Ask me before you change logic.
+- Build the project. Fix any call the build still reports, then build
+  again until it succeeds.
+- Do not edit or commit generated files (`instances.json`, `networks/`,
+  `instance_data/`, drawings) to make the build pass. Tell me which files
+  the build changed.
+- Tell me which entries you applied, and which **behavior** entries need my
+  decision.
+
+A function is in the public build API when a build script can call it by
+name: anything without a leading `_` in `fileio`, `state`, `cli`, and the
+list, utility, and channel-type modules that the build runner provides.
+The stock build instructions in `src/harnice/defaults/` are part of it too.
+
+## Change log
+
+Newest first. Each entry has the date, the pull request, what changed, and
+how to update a script.
+
+### 2026-11-21 — branch 1521-device-mating-connectors-are-nodes (#1521): device mating connectors are nodes
+
+A device's connector points in the physical model were called "mate
+connectors" or "mating connectors". They are now **nodes**. A device has a
+connector `J1` (in `signals.tsv`) and a node `J1` (in `attributes.json`):
+two objects with the same name. "Mate" now means only a link: a fasten in a
+system's `physical.json` (`"mates"`, with `{"device", "mate"}` ends), and the
+`"mate"` / `"mates"` tag on a network node. Those did not change.
+
+Harnice does not read the old key and gives no error for it. An
+`attributes.json` that still has `mate_connectors` reads as a device with no
+nodes, and the next device build adds a node at the origin for each
+signals-list connector, so every saved pose is lost. Update the project files
+before the first build, then the scripts.
+
+**Renamed** key in project files. In every `attributes.json` in the
+project, including the copies under `instance_data/` (`instance_data/device/*/`
+and their `lib/rev*/` folders in a system), rename the key
+`"mate_connectors"` to `"nodes"`. Keep the list as it is. A file without
+that key needs nothing. Do not touch `physical.json`: its `"mates"` and
+each end's `"mate"` stay. Do not edit `instances.json` or
+`instances_w_hrns.json` by hand; the next build rewrites them.
+
+**Renamed** in `cad`. Replace the name and keep the arguments:
+
+| Old call | New call |
+| --- | --- |
+| `cad.mate(model, ...)` | `cad.node(model, ...)` |
+| `cad.keep_gui_mates(model, saved["mate_connectors"])` | `cad.keep_gui_nodes(model, saved["nodes"])` |
+| `cad.save_mates(model, path)` | `cad.save_nodes(model, path)` |
+
+`model.mates` is now `model.nodes`.
+
+**Renamed** in `physical_body`:
+
+| Old call | New call |
+| --- | --- |
+| `physical_body.save_mates(mates, path)` | `physical_body.save_nodes(nodes, path)` |
+| `physical_body.load_csys_mates(path)` | `physical_body.load_csys_nodes(path)` |
+| `physical_body.drop_build_mates()` | `physical_body.drop_build_nodes()` |
+| `physical_body.require_saved_mates()` | `physical_body.require_saved_nodes()` |
+
+`physical_body.load_body(...)` and `physical_body.empty_body()` return
+`{"nodes": [...]}` instead of `{"mate_connectors": [...]}`. Replace
+`body["mate_connectors"]` with `body["nodes"]`.
+
+**Renamed** in `physical_assembly` and `bundle_network_utils`:
+
+| Old call | New call |
+| --- | --- |
+| `physical_assembly.list_mating_connectors(source)` | `physical_assembly.list_device_nodes(source)` |
+| `physical_assembly.mating_connector_nodes(discovered, placements)` | `physical_assembly.device_nodes(discovered, placements)` |
+| `physical_assembly.sync_mating_connector_nodes()` | `physical_assembly.sync_device_nodes()` |
+| `bundle_network_utils.adopt_mating_connector_nodes(...)` | `bundle_network_utils.adopt_device_nodes(...)` |
+
+A harness `build.py` copied from the stock one has a loop variable named
+`mating_connector`. Rename it to `device_node` along with the call; the
+loop body is otherwise the same.
+
+**Behavior:** each device returned by `physical_assembly.discover()` has
+`"nodes"` and `"nodes_error"` instead of `"mates"` and `"mates_error"`. Each
+device in `physical_assembly.context_markers(...)` has `"nodes"` instead of
+`"mates"`. A script that reads those keys must use the new names.
+
+Macros run from the project's own copy in `instance_data/macro/`. A copy of
+`build_rackmount_physical_model` or `build_rackmount_enclosure` made before
+this change still calls `cad.mate` and stops with an `AttributeError`.
+Delete that copy so the build pulls the current one, or make the same
+replacements in it.
+
+### 2026-11-21 — #1561: the instances list is now the instances file (instances.json)
+
+**Renamed** modules. Replace the import and every use of the module name;
+the function names and arguments are the same:
+
+| Old | New |
+| --- | --- |
+| `from harnice.lists import instances_list` | `from harnice.lists import instances` |
+| `instances_list.read()`, `instances_list.modify(...)`, ... | `instances.read()`, `instances.modify(...)`, ... |
+| `from harnice.lists import post_harness_instances_list` | `from harnice.lists import post_harness_instances` |
+| `post_harness_instances_list.rebuild()` | `post_harness_instances.rebuild()` |
+
+**Renamed** file keys. Replace the string:
+
+| Old | New |
+| --- | --- |
+| `fileio.path("instances list")` | `fileio.path("instances")` |
+| `fileio.read_tsv("post harness instances list")` | `fileio.read_tsv("post harness instances")` |
+
+A script that names a variable `instances` or `post_harness_instances` now
+replaces the module with that variable, and a later `instances.read()` or
+`post_harness_instances.rebuild()` fails with `AttributeError: 'list'
+object has no attribute ...`. Rename the variable, for example
+`instance_rows = instances.read()` and
+`post_harness_rows = fileio.read_tsv("post harness instances")`.
+
+**Renamed** argument: `library_utils.pull(..., update_instances_list=False)`
+is now `library_utils.pull(..., update_instances_file=False)`.
+
+**Renamed** argument: the `instances` argument of
+`bundle_network_utils.adopt_mating_connector_nodes`,
+`cable_utils.mapped_segment_hops`, `cable_utils.conductor_od`, and
+`cable_utils.conductor_gauge` is now `instance_rows`. Only a call that passes
+it by name changes: `instances=...` becomes `instance_rows=...`.
+
+Macros run from the project's own copy in `instance_data/macro/`, which a
+build does not replace. A copy made before this change still imports
+`instances_list` and stops the build with an `ImportError`. Delete that
+copy so the build pulls the current one, or make the same replacements in it.
+
+**Behavior:** the file is `instances.json` instead of `instances.tsv`, and
+`instances_w_hrns.json` instead of `instances_w_hrns.tsv`. A script that
+opens either file by path must use the new name, or better, the file key.
+The old `.tsv` files are not read or deleted.
+
+**Behavior:** columns that hold a dict or list come back as a real `dict` or
+`list` from `instances.read()`, not as Python-literal text. Remove any
+`ast.literal_eval(...)` or `json.loads(...)` around them, and compare with
+`[]` instead of `"[]"`. Pass dicts and lists to `instances.modify` and
+`new_instance` as they are, not wrapped in `str(...)`. `attributes_json`
+must be a dict for `exclude_from_bom` to count.
+
+**Behavior:** device symbol text is no longer run with Python's `eval`. It
+can read `refdes`, `configuration`, and any name `build.py` assigned that
+holds plain data (text, numbers, booleans, `None`, lists, tuples, dicts), and
+use math, comparisons, `x if c else y`, indexing, a short list of functions
+(`abs`, `bool`, `float`, `int`, `len`, `max`, `min`, `round`, `sorted`,
+`str`, `sum`) and data methods (`str.upper`, `str.join`, `dict.get`, ...).
+Modules such as `fileio`, other attributes, and names starting with `_` are
+refused, and the text stays as written with a warning. A symbol that
+showed a value worked out with a module must have `build.py` store that
+value in a plain name, then show `{name}`. The full list is under "Showing
+values on the symbol" in `docs/concepts/device_configurations.md`.
+
+**Behavior:** a conductor's `appearance`, copied from its cable's
+`conductors.tsv`, is a dict instead of Python-literal text. A segment
+instance's `subdivisions` is a list of `{"percent", "angle", "constraint"}`
+dicts instead of JSON text. Remove any parsing around either.
+
+**Behavior:** `device_configuration` is a dict of configuration answers keyed
+by field id, not JSON text. `instances.configuration_value(instance,
+field_id)` works as before. A script that ran `json.loads` on
+`instance["device_configuration"]` must use the dict as it is. A BOM
+`configuration` cell that is not valid JSON now stops the build with a
+`ValueError` naming the device. Before, `configuration_value` returned `""`
+for every field of that device.
+
+**Behavior:** a system pulls each harness with design exists ticked from
+that harness's `instances.json`. A harness built before this change has
+only `instances.tsv`, so the system build stops with `Required library file
+'instances.json' not found`. Untick design exists on those harnesses, build
+the system, build each harness, then tick design exists again and build the
+system.
+
+### 2026-11-20 — #1560: available network source of truth, chosen network helpers moved
+
+**Moved** from `chosen_network` to `bundle_network_utils`. The old names are
+gone. Replace the module name and keep the arguments:
+
+| Old call | New call |
+| --- | --- |
+| `chosen_network.end_all_segments_in_nodes(...)` | `bundle_network_utils.end_all_segments_in_nodes(...)` |
+| `chosen_network.ensure_nodes_exist(...)` | `bundle_network_utils.ensure_nodes_exist(...)` |
+| `chosen_network.calculate_possible_sub_networks(...)` | `bundle_network_utils.calculate_possible_sub_networks(...)` |
+| `chosen_network.find_network_with(...)` | `bundle_network_utils.find_network_with(...)` |
+
+`chosen_network.save` did not move.
+
+**Behavior:** `bundle_network_utils.calculate_possible_sub_networks` returns
+an empty list when no route joins the required nodes. Before, it raised
+`ValueError`. A missing required node still raises. Replace a
+`try`/`except ValueError` around it with a check for `len(...) == 0`. The
+stock check that exactly one solution came back still stops the build.
+
+**Behavior:** the available network editor shows only what is in
+`available.json`. It no longer adds the source system's mating connector
+nodes by itself, and with no file it shows an empty network. Every node and
+segment has a `source_of_truth`: `"gui"` or the routing context id it came
+from (`"source physical model.step"` for the source system). A harness
+build that adds source system nodes or segments only in memory leaves them
+out of the editor. To show them, copy the network section of the stock
+harness build (`src/harnice/defaults/harness_default_build_instructions.py`,
+from `available = available_network.load()` to
+`available_network.save(available)`) over the old section, then put my own
+network rules back. Ask me before you replace that section.
+
+**Behavior:** `bundle_network_utils.end_all_segments_in_nodes` leaves a
+mating connector node that is alone at its location as it is. Before, it
+rebuilt the node and named it from its `mate` tag, which undid a rename by
+`adopt_mating_connector_nodes` and dropped `source_of_truth`. When mating
+connector nodes share a location, the merged node keeps an adopted name
+instead of `{A.J1+B.J2}`. No change is needed unless a script relied on the
+old renaming.
+
+**Added** argument: `bundle_network_utils.adopt_mating_connector_nodes(...,
+replace_existing=True)`. The default does what it did before. `False`
+renames without dropping a node that already has the connector's name, so
+`bundle_network_utils.raise_on_duplicate_node_ids` reports the clash.
+
+**Added** fields: `physical_assembly.list_mating_connectors` and
+`physical_assembly.list_segments` return items with
+`"source_of_truth": "source physical model.step"`. No change is needed.
+
+**Added** calls, no change needed: `available_network.save`,
+`available_network.source_of_truth`, `available_network.tag_source_of_truth`,
+`available_network.keep_only_gui`, `available_network.GUI`,
+`available_network.SOURCE_SYSTEM_CONTEXT`,
+`bundle_network_utils.raise_on_duplicate_node_ids`,
+`bundle_network_utils.average_location`.

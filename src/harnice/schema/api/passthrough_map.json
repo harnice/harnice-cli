@@ -1,0 +1,79 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/passthrough_map.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: passthrough_map",
+  "description": "Public functions of harnice.lists.passthrough_map. A build.py calls them as passthrough_map.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "passthrough_map",
+  "python_module": "harnice.lists.passthrough_map",
+  "topics": [
+    "Passthrough Map"
+  ],
+  "functions": [
+    {
+      "id": "passthrough_map.read",
+      "summary": "Use this when a system build needs every row of the passthrough map in the revision that is open.",
+      "description": "Return the passthrough map (cached).",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "passthrough_map.new",
+      "summary": "Use this when a system build needs passthrough rows created from the signals lists of the devices on the block diagram.",
+      "description": "Create passthrough channel rows from placed-device signals lists.\n\nRebuilds ``system.passthrough_routing_context`` as one row per unique\n(from_channel_type, to_channel_type) pair within each ``group_of_connected_harnesses``, per\npassthrough device, per directionality (1 / -1, or 0 if reversible), with an\n``availables`` count of passthrough channels that obey that directionality.\nDoes not route channels or fill channel-map chains (see ``resolve()``).",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "passthrough_map.route",
+      "summary": "Use this when a system build needs one mapped channel sent through one passthrough device.",
+      "description": "Route a mapped channel through a passthrough device.\n\nLooks up the mapped channel's from→to types and group_of_connected_harnesses, finds the matching\nrouting-context row(s), picks a free passthrough channel that obeys directionality,\nrecords the mapping on the **passthrough map**, and decrements\n``availables`` on the matching context row (never below 0).\n\n``repeat_channel_id`` is the face the from-side arrives on. Omit it to infer.\n\nThe passthrough device must belong to the same\n``group_of_connected_harnesses`` as the mapped channel.\n\nBy default writes ``requirement`` (user route). With ``satisfaction=True``\n(used by ``resolve``), writes ``satisfaction`` instead.\n\nReturns 0 on a real assignment, -1 if an imaginary passthrough-map row was appended\nbecause ``availables`` was already 0.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to_from_channel_device_refdes": {
+            "description": "Device refdes of the mapped channel you are routing."
+          },
+          "to_from_channel_id": {
+            "description": "Channel id on that device."
+          },
+          "intended_device_refdes": {
+            "description": "Passthrough device to route through. It must belong to the same group of connected harnesses as the mapped channel."
+          },
+          "intended_channel_id": {
+            "description": "Specific passthrough channel to use. Optional. Omit it to let ``route`` pick a free channel that matches directionality.",
+            "default": null
+          },
+          "repeat_channel_id": {
+            "description": "Face the from-side arrives on. Optional. Omit it to infer the face.",
+            "default": null
+          },
+          "satisfaction": {
+            "description": "When True, write a satisfaction row (what ``resolve`` does). When False, write a requirement row. Optional.",
+            "default": false
+          }
+        },
+        "required": [
+          "to_from_channel_device_refdes",
+          "to_from_channel_id",
+          "intended_device_refdes"
+        ]
+      }
+    },
+    {
+      "id": "passthrough_map.resolve",
+      "summary": "Use this when a system build needs every mapped channel routed through its passthroughs, in channel-map order.",
+      "description": "Complete passthrough routing for each mapped channel (channel-map order).\n\nUses the routing context (filtered to group_of_connected_harnesses + from→to pair) to find the\nfewest passthrough channels that connect from_harness → optional ordered\n``requirement`` waypoints → to_harness. Prefers paths with remaining\n``availables``; if none exist, allows ``availables == 0`` (imaginaries).\n\nGap fills call ``route(..., satisfaction=True)``. Existing requirement rows\nget a ``satisfaction`` stamp. Writes ``chain_of_connectors`` and\n``chain_of_harnesses`` on each mapped channel-map row from the resulting path.\n\nStamps ``is_imaginary`` / ``has_imaginary`` on the passthrough map. Prints one\nwarning per passthrough that needed imaginary channels to satisfy the map.\n\nNo-op when ``passthrough_map.new()`` found no harness topology (empty parent\ndiagram / no harness-mated connectors): there is nothing to resolve.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import xml.etree.ElementTree as ET
 from harnice import fileio, state
 from harnice import build_sandbox
 from harnice.lists import (
+    harnesses,
     post_harness_instances,
     circuits_list,
     instances,
@@ -36,6 +37,18 @@ passthrough_availability_counters = {}
 # highest requirement number issued by passthrough_map.route() (reset by passthrough_map.new())
 passthrough_highest_requirement = 0
 
+# drawn harness refdes -> sorted bus ids its runs touch (set by make_connector_list)
+drawn_harness_buses = {}
+
+# drawn harness refdes -> its line color on the block diagram (set by make_connector_list)
+drawn_harness_colors = {}
+
+# harnesses declared by harnesses.define() in this build: refdes -> design fields
+code_harnesses = {}
+
+# True once harnesses.verify() has run in this build
+harnesses_verified = False
+
 
 def file_structure():
     return {
@@ -56,6 +69,7 @@ def file_structure():
             "circuits.tsv": "circuits list",
             "instances_w_hrns.json": "post harness instances",
             "connectors.tsv": "system connector list",
+            "harnesses.tsv": "harnesses list",
             "mapped.tsv": "mapped channels set",
             "libhist.tsv": "library history",
         },
@@ -227,7 +241,14 @@ def build():
     system_utils._import_bom_devices(update_instances_file=True)
     # each device row gets its 3d_translate from the physical view
     system_utils._write_device_3d_positions_to_instances_file()
+    code_harnesses.clear()
+    global harnesses_verified
+    harnesses_verified = False
     system_utils.make_connector_list()
+    # Every drawn harness gets an instance whose appearance is its line color.
+    # The build instructions may change it.
+    for refdes, color in drawn_harness_colors.items():
+        harnesses._add_harness_instance(refdes, color)
     channel_map.new()
 
     # run build instructions
@@ -237,6 +258,10 @@ def build():
     svg_utils.trace_overlay_style.reset()
     try:
         build_sandbox.run_path(fileio.path("build instructions"))
+
+        # build instructions that never called harnesses.verify() still get its checks
+        if not harnesses_verified:
+            harnesses.verify()
 
         # rebuild the post-harness instances file from all the linked-in harnesses
         post_harness_instances.rebuild()

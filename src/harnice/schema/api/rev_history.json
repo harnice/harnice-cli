@@ -1,0 +1,273 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/rev_history.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: rev_history",
+  "description": "Public functions of harnice.lists.rev_history. A build.py calls them as rev_history.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "rev_history",
+  "python_module": "harnice.lists.rev_history",
+  "topics": [
+    "Revision History"
+  ],
+  "functions": [
+    {
+      "id": "rev_history.read",
+      "summary": "Use this when a build needs every row of a revision history.",
+      "description": "Return every row of a revision history.\n\n``path`` defaults to ``fileio.path(\"revision history\")``. Cells come\nback as strings. ``info`` parses ``affectedinstances`` into a list.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "default": null
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "id": "rev_history.new",
+      "summary": "Use this when a build needs a new revision-history file created for the part that is open.",
+      "description": "Create a new revision history file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "ignore_project_type": {
+            "type": "boolean",
+            "description": "- If `True`, the function will raise an error if `state.project_type` is not set first. - If `False`, the function will prompt the user to select a project type.",
+            "default": false
+          },
+          "path": {
+            "description": "Revision-history file to create. Optional. Omit it to use the current project's revision history. Raises if that file already exists.",
+            "default": null
+          }
+        },
+        "required": []
+      },
+      "returns": {
+        "type": "null"
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If attempting to create a new revision history file without a project type when `ignore_project_type=True`."
+        },
+        {
+          "type": "ValueError",
+          "description": "If attempting to overwrite an existing revision history file."
+        }
+      ]
+    },
+    {
+      "id": "rev_history.append",
+      "summary": "Use this when a build needs a new row on the revision history of the part that is open.",
+      "description": "Append a new revision history entry to the current revision history file.\n\nIf the revision history file does not exist, the function will create it.\nIf the revision history file exists, the function will append a new entry to the file.\n\nIt will prompt the user for the following fields:\n\n- `project_type`: The project type of the part.\n- `desc`: The description of the part.\n- `revisionupdates`: What is the purpose of this revision?\n\nIf the previous revision has a blank status, the function will prompt the user to obsolete it with a message.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "next_rev": {
+            "description": "The next revision number to append.",
+            "default": null
+          }
+        },
+        "required": []
+      },
+      "returns": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "rev_history.overwrite",
+      "summary": "Use this when a build needs to change columns on the revision-history row for the revision that is open. state.rev is the token this matches.",
+      "description": "Overwrite a revision history entry.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "content_dict": {
+            "type": "object",
+            "description": "The content to overwrite the revision history entry with. - This should be a dictionary with the keys and values to overwrite. - The keys should be the column names, and the values should be the new values. - Some keys are protected and cannot be overwritten: - `\"project_type\"` - `\"mfg\"` - `\"pn\"` - `\"rev\"` - `\"releaseticket\"` - `\"library_repo\"` - `\"library_subpath\"` - `\"datestarted\"` - `\"last_build\"` The function will update the revision history file as referenced by the current project file structure."
+          }
+        },
+        "required": [
+          "content_dict"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      },
+      "raises": [
+        {
+          "type": "KeyError",
+          "description": "If a key is provided that is not in the COLUMNS list."
+        },
+        {
+          "type": "KeyError",
+          "description": "If a protected key is provided."
+        },
+        {
+          "type": "ValueError",
+          "description": "If the revision history file is not found."
+        },
+        {
+          "type": "ValueError",
+          "description": "If the revision is not found in the revision history file."
+        },
+        {
+          "type": "RuntimeError",
+          "description": "If `state.rev` is not set."
+        }
+      ]
+    },
+    {
+      "id": "rev_history.info",
+      "summary": "Use this when a build needs one field from a revision-history row, such as the description of the revision that is open.",
+      "description": "Get information about a revision history entry.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "string",
+            "description": "The revision to get information about.",
+            "default": null
+          },
+          "path": {
+            "type": "string",
+            "description": "The path to the revision history file. - If not provided, the function will use the default path: `\"revision history\"`.",
+            "default": null
+          },
+          "field": {
+            "type": "string",
+            "description": "The field to get information about. - If not provided, the function will return the entire row. - If provided, the function will return the value of the field.",
+            "default": null
+          },
+          "all": {
+            "type": "boolean",
+            "description": "If `True`, return all rows. - If not provided, the function will return the first row.",
+            "default": false
+          }
+        },
+        "required": []
+      },
+      "returns": {
+        "type": "object",
+        "description": "The row of the revision history entry (when `field` is not provided). A list of all rows in the revision history file (when `all=True`). The value of the field (when `field` is provided)."
+      },
+      "raises": [
+        {
+          "type": "FileNotFoundError",
+          "description": "If the revision history file is not found."
+        },
+        {
+          "type": "ValueError",
+          "description": "If the revision is not found in the revision history file."
+        }
+      ]
+    },
+    {
+      "id": "rev_history.initial_release_exists",
+      "summary": "Use this when a build needs to know whether this part's revision history already has an initial release.",
+      "description": "Check if an initial release exists.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "returns": {
+        "type": "boolean",
+        "description": "`True` if a revision with the text `\"INITIAL RELEASE\"` in the `\"revisionupdates\"` field exists, `False` otherwise."
+      }
+    },
+    {
+      "id": "rev_history.initial_release_desc",
+      "summary": "Use this when a build needs the description recorded on this part's initial release.",
+      "description": "Get the description of the initial release.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "returns": {
+        "type": "string",
+        "description": "The description of the revision which has `revisionupdates == 'INITIAL RELEASE'`."
+      }
+    },
+    {
+      "id": "rev_history.part_family_append",
+      "summary": "Use this when a part-family script needs to add or update a row in that family's revision history.",
+      "description": "Append a new revision history entry to the part family revision history file.\n\nIntended to be called by part family scripts only.\n\nThe function will automatically update the following fields in the content dictionary:\n\n- `datemodified`: Set to today's date\n- `drawnby`: Set to the current user's name\n- `harnice_version`: git commit when Harnice is a clone, otherwise the installed version tag\n\nIf the revision history file does not exist, the function will create it.\nIf an entry with the same revision number already exists, the function will update that entry.\nOtherwise, the function will append a new entry to the file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "content_dict": {
+            "type": "object",
+            "description": "The content to append to the part family revision history file. - Should contain keys matching the `COLUMNS` list. - The `rev` key is used to determine if an entry already exists."
+          },
+          "rev_history_path": {
+            "type": "string",
+            "description": "The path to the part family revision history file."
+          }
+        },
+        "required": [
+          "content_dict",
+          "rev_history_path"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the content dictionary contains invalid keys or missing required fields."
+        }
+      ]
+    },
+    {
+      "id": "rev_history.update_datemodified",
+      "summary": "Use this when a build needs datemodified on the open revision set to today.",
+      "description": "Update the `datemodified` field of the current revision with today's date.\n\nCalled when the project is built (console **Build** or ``harnice -b``), not\nwhen the console merely mounts the project. Also refreshes ``drawnby`` and\n``harnice_version``.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "returns": {
+        "type": "null"
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the revision history file is not found."
+        },
+        {
+          "type": "ValueError",
+          "description": "If the revision is not found in the revision history file."
+        }
+      ]
+    },
+    {
+      "id": "rev_history.update_last_build",
+      "summary": "Use this when the runner records whether the build of the open revision succeeded or failed. It runs after the script. A build script does not call this.",
+      "description": "Set ``last_build`` on the current revision to ``\"succeeded\"`` or ``\"failed\"``.\n\nCalled when the project is built (console **Build** or ``harnice -b``).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "``\"succeeded\"`` or ``\"failed\"``."
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If ``result`` is not ``\"succeeded\"`` or ``\"failed\"``."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/signals_list.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: signals_list",
+  "description": "Public functions of harnice.lists.signals_list. A build.py calls them as signals_list.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "signals_list",
+  "python_module": "harnice.lists.signals_list",
+  "topics": [
+    "Signals"
+  ],
+  "functions": [
+    {
+      "id": "signals_list.read",
+      "summary": "Use this when a device or system build needs the rows of a signals list: a path, a file key, or the signals list of the revision that is open.",
+      "description": "Return signals-list rows from a path, file key, or the current project list.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path_to_signals_list": {
+            "default": null
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "id": "signals_list.new",
+      "summary": "Use this when a device build is starting the signals list and should replace the file that is already there.",
+      "description": "Create a signals TSV at fileio.path(\"signals list\") with only the header row.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "signals_list.append",
+      "summary": "Use this when a device build needs one signal added to the signals list.",
+      "description": "Append one signal row. Missing optional fields are written as empty strings.\n\nRequired: channel_id, signal, cavity, connector_id, channel_type, and exactly\none of device_connector_mpn or harness_connector_mpn.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_id": {
+            "description": "Channel this row belongs to. Use the same id on every signal of that channel."
+          },
+          "channel_type": {
+            "description": "Channel type string. Electrical information only (signals, direction, limits). It must not specify a connector type. Every signal name it declares must be appended for this endpoint, and the string must parse as a channel type."
+          },
+          "signal": {
+            "description": "Signal name. It must be one of the names declared by ``channel_type``."
+          },
+          "cavity": {
+            "description": "Pin, socket, or stud this signal uses on its connector. Required, and unique on that connector."
+          },
+          "connector_id": {
+            "description": "Connector that holds this signal. Every signal of one endpoint must use the same connector."
+          },
+          "repeat_channel_id": {
+            "description": "Which endpoint, when the channel is a passthrough with two ends. The two repeats must differ. Leave blank when the channel has one endpoint. Optional."
+          },
+          "device_connector_mpn": {
+            "description": "Manufacturer part number of the device-side connector. Set this or ``harness_connector_mpn``, not both, and use the same choice for every row of that connector."
+          },
+          "harness_connector_mpn": {
+            "description": "Manufacturer part number of the harness-side connector. Set this or ``device_connector_mpn``, not both."
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "id": "signals_list.cavity_of_signal",
+      "summary": "Use this when a build needs the cavity one signal uses on a channel endpoint.",
+      "description": "Return the cavity a signal uses on one channel endpoint.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_id": {
+            "description": "Channel id of the signal whose cavity you want."
+          },
+          "signal": {
+            "description": "Signal name on that channel, such as ``pos`` or ``neg``."
+          },
+          "path_to_signals_list": {
+            "description": "Path, or file key, of the signals list to read."
+          },
+          "repeat_channel_id": {
+            "description": "Which endpoint when the channel has two. Leave blank to match a single-endpoint channel. Optional.",
+            "default": ""
+          }
+        },
+        "required": [
+          "channel_id",
+          "signal",
+          "path_to_signals_list"
+        ]
+      }
+    },
+    {
+      "id": "signals_list.connector_id_of_channel",
+      "summary": "Use this when a build needs the connector id of one channel in a signals list.",
+      "description": "Return ``connector_id`` for a channel endpoint.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel_id": {
+            "description": "Channel id whose connector you want."
+          },
+          "path_to_signals_list": {
+            "description": "Path, or file key, of the signals list to read. Raises if that file does not exist."
+          },
+          "repeat_channel_id": {
+            "description": "Which endpoint when the channel has two. Leave blank to match a single-endpoint channel. Optional.",
+            "default": ""
+          }
+        },
+        "required": [
+          "channel_id",
+          "path_to_signals_list"
+        ]
+      }
+    }
+  ]
+}

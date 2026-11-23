@@ -1,0 +1,190 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/cad.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: cad",
+  "description": "Public functions of harnice.utils.cad. A build.py calls them as cad.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "cad",
+  "python_module": "harnice.utils.cad",
+  "topics": [
+    "Device bodies"
+  ],
+  "functions": [
+    {
+      "id": "cad.new",
+      "summary": "A model with three datum planes through the origin.",
+      "description": "Each plane is its normal. Sketch coordinates are inches along u and v,\nwith u × v equal to that normal:\n\n- ``top`` ``[1, 0, 0]``, u ``[0, 1, 0]``, v ``[0, 0, 1]``\n- ``front`` ``[0, 1, 0]``, u ``[0, 0, 1]``, v ``[1, 0, 0]``\n- ``right`` ``[0, 0, 1]``, u ``[1, 0, 0]``, v ``[0, 1, 0]``",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "cad.sketch",
+      "summary": "Add a surface. ``vertices`` maps a name to ``(u, v)`` inches on ``plane``.",
+      "description": "``edges`` is a closed loop of ``(start, end)`` vertex names. The new\nsurface's id is ``uuid``, which is what ``extrude`` and ``attach_png`` use.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {},
+          "uuid": {},
+          "plane": {},
+          "vertices": {},
+          "edges": {}
+        },
+        "required": [
+          "model",
+          "uuid",
+          "plane",
+          "vertices",
+          "edges"
+        ]
+      }
+    },
+    {
+      "id": "cad.extrude",
+      "summary": "Make a solid from a sketched surface, along that plane's normal.",
+      "description": "``distance`` is inches and must be greater than zero. The sketch surface\nstays. The face at the far end is ``\"{uuid}-end\"``. Each side is\n``\"{uuid}-{start}-{end}\"`` for an edge of the sketch.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {},
+          "uuid": {},
+          "distance": {}
+        },
+        "required": [
+          "model",
+          "uuid",
+          "distance"
+        ]
+      }
+    },
+    {
+      "id": "cad.boolean_subtract",
+      "summary": "Cut ``tools`` out of ``targets``. Each argument is a ``Body`` or a list of them.",
+      "description": "Targets are updated in place. Tools are removed from the model they were\nextruded onto. Both bodies have to be rectangular prisms.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tools": {},
+          "targets": {}
+        },
+        "required": [
+          "tools",
+          "targets"
+        ]
+      }
+    },
+    {
+      "id": "cad.attach_png",
+      "summary": "Store an image path and an orientation, in degrees, on a surface.",
+      "description": "A ``body_images`` file that is not beside the revision is taken from\n``lib/<rev>/body_images``. A system import leaves the pictures there.\nThe link written into the STEP file is relative to the revision when\nthe picture is inside it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {},
+          "uuid": {},
+          "filepath": {},
+          "orientation": {}
+        },
+        "required": [
+          "model",
+          "uuid",
+          "filepath",
+          "orientation"
+        ]
+      }
+    },
+    {
+      "id": "cad.save_step",
+      "summary": "Write the solids to ``path``. Image links are comments in that file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {},
+          "path": {}
+        },
+        "required": [
+          "model",
+          "path"
+        ]
+      }
+    },
+    {
+      "id": "cad.node",
+      "summary": "Add a node. ``location`` is ``[x, y, z]`` inches. Angles are degrees.",
+      "description": "This marks the node ``build``. The page can select it and cannot move it.\n``source`` is accepted and does not leave the node on the page.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {},
+          "uuid": {},
+          "location": {},
+          "alpha": {
+            "default": 0
+          },
+          "beta": {
+            "default": 0
+          },
+          "gamma": {
+            "default": 0
+          },
+          "source": {
+            "default": "build"
+          }
+        },
+        "required": [
+          "model",
+          "uuid",
+          "location"
+        ]
+      }
+    },
+    {
+      "id": "cad.keep_gui_nodes",
+      "summary": "Copy saved gui nodes this run did not place.",
+      "description": "A node already on the model keeps the pose this run gave it. A saved\nbuild node this run did not place is left out.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {},
+          "saved": {}
+        },
+        "required": [
+          "model",
+          "saved"
+        ]
+      }
+    },
+    {
+      "id": "cad.save_nodes",
+      "summary": "Write this model's nodes into attributes.json.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {},
+          "path": {}
+        },
+        "required": [
+          "model",
+          "path"
+        ]
+      }
+    },
+    {
+      "id": "cad.import_step",
+      "summary": "Copy a STEP file. The copy is not a model, and images are not attached.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source": {},
+          "destination": {}
+        },
+        "required": [
+          "source",
+          "destination"
+        ]
+      }
+    }
+  ]
+}

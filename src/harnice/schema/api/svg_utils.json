@@ -1,0 +1,373 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/svg_utils.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: svg_utils",
+  "description": "Public functions of harnice.utils.svg_utils. A build.py calls them as svg_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "svg_utils",
+  "python_module": "harnice.utils.svg_utils",
+  "topics": [
+    "SVG"
+  ],
+  "functions": [
+    {
+      "id": "svg_utils.regenerate_trace_overlays",
+      "summary": "Use this when a harness or system build should regenerate trace overlays now, or change their font size, spacing, and thickness partway through the script.",
+      "description": "Harness builds write the Analyze overlays: the network skeleton, conductor\ntraces, and cable traces. System builds replace the block-diagram\n``applied-traces`` layers. The build draws these again after the script\nfinishes, using whatever ``trace_overlay_style`` still holds.\n\nThe same object is what a conductor or cable layout drawing reads, and what\nis drawn onto the block diagram when a PDF copies it. Write it without\nredrawing by assigning ``svg_utils.trace_overlay_style.stroke_width`` or\ncalling ``svg_utils.trace_overlay_style.update({...})``. Set the numbers\nbefore that drawing runs. Write the saved defaults back afterward when the\nGUI should keep them. A key left at its overlay default keeps the sheet\ndrawing's existing thickness, spacing, or label size. ``stroke_width`` is\ninches. On those sheets, ``segment_spacing`` and ``label_font_size`` are\nin the drawing's own units (the layout label size is the printed px size).\n\nOmit ``style`` to regenerate with the style already set. Keys you leave out\nkeep their current values. ``None`` restores a key's default, except\n``min_label_segment_length``, where ``None`` means the length is chosen\nfrom the network span, and ``harness_label_font_size``, where ``None``\nsizes harness labels to their junction dots. The ribbon inserts this call with every key filled\nin. ``dict(svg_utils.trace_overlay_style)`` is the current style;\n``dict(svg_utils.TRACE_OVERLAY_STYLE)`` is the starting point.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "style": {
+            "type": "object",
+            "description": "Overlay settings. - `label_font_size`: trace label height in SVG user units. Default ``0.5``. - `segment_spacing`: gap between parallel traces, in network units. Default ``1.5``. - `stroke_width`: trace thickness in inches. Default ``0.5 / 96``. - `min_label_segment_length`: shortest sub-segment that gets a midpoint label, in network units. Default ``None`` (from the network span). - `harness_label_font_size`: harness trace label height on a system block diagram, in SVG user units. Default ``None`` (as tall as a harness junction dot is wide). - `network_segment_stroke_width`: harness Analyze segment stroke, in SVG user units. Default ``1.8``. A system block diagram ignores this. - `network_segment_font_size`: harness Analyze segment-id label size. Default ``11``. - `network_node_radius`: harness Analyze node marker radius. Default ``2.2``. - `network_node_font_size`: harness Analyze node-id label size. Default ``10``.",
+            "default": null
+          }
+        },
+        "required": []
+      },
+      "returns": {
+        "type": "object",
+        "description": "Paths written. A harness returns ``flattened network svg``, ``circuits overlay``, ``cable overlay``, and ``trace overlays``. A system returns ``block diagram``."
+      },
+      "raises": [
+        {
+          "type": "TypeError",
+          "description": "If ``style`` is not a dict, or a value is not a number."
+        },
+        {
+          "type": "ValueError",
+          "description": "If ``style`` contains an unknown key, or this build is not a harness or system."
+        }
+      ]
+    },
+    {
+      "id": "svg_utils.add_entire_svg_file_contents_to_group",
+      "summary": "Use this when a build that is writing an SVG needs the contents of another SVG file wrapped in a new group.",
+      "description": "Wraps the entire contents of an SVG file in a new group element.\n\nReads an SVG file, extracts its inner content (everything between `<svg>` tags),\nand wraps it in a new group element with start and end markers. The original\nfile is modified in place.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "description": "Path to the SVG file to modify."
+          },
+          "new_group_name": {
+            "type": "string",
+            "description": "Name to use for the new group element (will create `{new_group_name}-contents-start` and `{new_group_name}-contents-end` markers)."
+          }
+        },
+        "required": [
+          "filepath",
+          "new_group_name"
+        ]
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the file does not appear to be a valid SVG or has no inner contents."
+        }
+      ]
+    },
+    {
+      "id": "svg_utils.find_and_replace_svg_group",
+      "summary": "Use this when a build that is writing an SVG needs one group's contents copied from another file, replacing that group.",
+      "description": "Copies SVG group content from one file to another, replacing existing group content.\n\nExtracts the content between group markers in a source SVG file and replaces\nthe content between corresponding markers in a destination SVG file. The group\nmarkers are identified by `{group_name}-contents-start` and `{group_name}-contents-end` IDs.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source_svg_filepath": {
+            "type": "string",
+            "description": "Path to the source SVG file containing the group to copy."
+          },
+          "source_group_name": {
+            "type": "string",
+            "description": "Name of the source group to extract content from."
+          },
+          "destination_svg_filepath": {
+            "type": "string",
+            "description": "Path to the destination SVG file to modify."
+          },
+          "destination_group_name": {
+            "type": "string",
+            "description": "Name of the destination group to replace content in."
+          }
+        },
+        "required": [
+          "source_svg_filepath",
+          "source_group_name",
+          "destination_svg_filepath",
+          "destination_group_name"
+        ]
+      },
+      "returns": {
+        "type": "integer",
+        "description": "Always returns `1` (success indicator)."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If any of the required group markers are not found in the source or destination files."
+        }
+      ]
+    },
+    {
+      "id": "svg_utils.draw_filleted_styled_path",
+      "summary": "Use this when a build that is writing an SVG needs a path through corner points with a fillet at each interior corner.",
+      "description": "Draws a path through a list of corner points, inserting a circular fillet\nat each interior point, and appends a single SVG <path> element to\nlocal_group.\n\nEach point carries its own fillet radius.  At every interior corner the\nstraight segments are trimmed back by R * tan(alpha / 2) and a cubic\nBezier arc approximation of that radius is inserted, where alpha is the\nturn angle at that corner.  First and last points are endpoints — no\nfillet is applied there.\n\nThe setback is clamped to half the shorter adjacent segment so fillets\nnever overlap each other regardless of how tight the geometry is.\n\nArgs:\n    points:              list of {\"x\": float, \"y\": float, \"radius\": float}\n                         Corner positions in SVG pixel coordinates.\n                         \"radius\" is ignored for the first and last points.\n    stroke_width_inches: Stroke width in inches (multiplied by 96 for px).\n    appearance_dict:     Engineering appearance; at least {\"base_color\": <css-color>}.\n    local_group:         List to which the SVG <path> element is appended.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "points": {},
+          "stroke_width_inches": {},
+          "appearance_dict": {},
+          "local_group": {}
+        },
+        "required": [
+          "points",
+          "stroke_width_inches",
+          "appearance_dict",
+          "local_group"
+        ]
+      }
+    },
+    {
+      "id": "svg_utils.draw_styled_path",
+      "summary": "Use this when a build that is writing an SVG needs a styled spline added to the current group.",
+      "description": "Adds a styled spline path to the local group.\nCall as if you were appending any other element to an svg group.\n\nSpline points are a list of dictionaries with x and y coordinates. [{\"x\": 0, \"y\": 0, \"tangent\": 0}, {\"x\": 1, \"y\": 1, \"tangent\": 0}]\nEach span is a cubic with a half-chord handle along each point's travel\ntangent. A tangent that faces back along the chord gets no handle, so the\nspan cannot loop, and no handle reaches past the corner where the two\ntangent lines meet.\nPlots physical geometry from an engineering appearance dict (conductor, cable,\nsegment). Keys: base_color, outline_color, parallelstripe, perpstripe, slash_lines.\nSlash lines: direction, angle, step, color, slash_width_inches.\n\nDo not pass a drafting style (fill_color / stroke_color / text_color).\n\nIf ``appearance_dict`` is missing/empty, or if it does not define ``base_color``,\na rainbow placeholder spline is drawn.\n\n``linecap`` is the SVG ``stroke-linecap`` for the path ends: ``\"round\"`` (default),\n``\"butt\"`` for square ends that stop at the end points, or ``\"square\"``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "spline_points": {},
+          "stroke_width_inches": {},
+          "appearance_dict": {},
+          "local_group": {},
+          "linecap": {
+            "default": "round"
+          }
+        },
+        "required": [
+          "spline_points",
+          "stroke_width_inches",
+          "appearance_dict",
+          "local_group"
+        ]
+      }
+    },
+    {
+      "id": "svg_utils.table",
+      "summary": "Use this when a build that is writing an SVG needs a table.",
+      "description": "This function is called when the user needs to build a general SVG table.\n```python\nsvg_utils.table(\n    layout_dict,\n    format_dict,\n    columns_list,\n    content_list,\n    path_to_caller,\n    svg_name\n)\n```\n### Arguments\n\n- `layout_dict` expects a dictionary describing in which direction the table is built\n- `format_dict` expects a dictionary of named styles (drafting ink) for the table.\n- `columns_list` expects a list containing your column header content, width, and formatting rules.\n- `content_list` expects a list containing what is actually presented on your table.\n- `path_to_svg`: File path the finished SVG table is written to.\n- `contents_group_name`: Id prefix for the SVG groups that wrap the table. The file contains ``{contents_group_name}-contents-start`` and ``{contents_group_name}-contents-end``.\n\n### Returns\n\n- A string of SVG primatives in xml format intended to look like a table.\n\n---\n\n## 1. Layout\n\nThe SVG origin (0,0) must exist somewhere in your table. Defining this correctly will help later when tables dynamically update with changing inputs.\n\n*example:*\n```json\nlayout = {\n    \"origin_corner\": \"top-left\",\n    \"build_direction\": \"down\",\n}\n```\nBoth fields are required.\n### Origin Corner\n\nThe origin is defined to be at one of the four corners of the first row `content[0]`. Valid options:\n\n- `top-left`\n- `top-right`\n- `bottom-left`\n- `bottom-right`\n\n### Build Direction\nWhen building a table, you can choose to build rows downwards (below the previous, positive y in svg coords) or upwards (above the previous, negative y in svg coords). The direction property defines this:\n\n- `down` → rows appear below the previous\n- `up` → new rows appear above the previous\n\n---\n\n## 2. Format\n\nThe format dictionary defines the style of the table (drafting ink).\n\nAny number of style keys can be defined and named with an identifier that is called when printing that row. This allows you to have rows that whose style can be varied dynamically with the table contents.\n\n*example:*\n```json\nformat_dict={\n    \"globals\": {\n        \"font_size\": 11,\n        \"row_height\": 20,\n    },\n    \"header\": {\n        \"font_weight\":\"B\",\n        \"fill_color\": \"lightgray\",\n    },\n    \"row_with_bubble\": {\n        \"row_height\": 40,\n    },\n}\n```\n\nThe only reserved key is `globals` which can optionally be used to define fallbacks for any row that does not have a style explicitly called out.\n\n### Format Arguments\nAny of the following keys can be defined in any of the format dictionaries.\n\n- `font_size` *(number, default=12)* Default font size (px) for all text\n- `font_family` *(string, default=helvetica)* Default font family (e.g., \"Arial\", \"Helvetica\")\n- `font_weight`*(`BIU`, default=None)* Add each character for bold, italic, or underline\n- `row_height` *(number, default=18)* Self-explanatory (px)\n- `padding` *(number, default=3)* Default text inset from border if not center or middle justified\n- `line_spacing` *(number, default=14)* Vertical spacing between multi-line text entries\n- `justify` *(`left` | `center` | `right`, default=center)* Default horizontal alignment\n- `valign` *(`top` | `middle` | `bottom`, default=center)* Default vertical alignment\n- `fill_color` *(default=white)* Cell background. Style color token (`#rrggbb` or CSS name).\n- `stroke_color` *(default=black)* Border line color (style)\n- `stroke_width` *(number, default=1)* Border width\n- `text_color` *(default=black)* Glyph color (style)\n\n### Style Resolution Order\nIf something is defined at the row level, it takes precedent over some parameter defined at the column level, which takes precedent over a definition in key `globals`, if defined. If something is not defined at all, the above defaults will apply.\n\n### Color Standard\n\nColors are style keys (`fill_color`, `stroke_color`, `text_color`). CSS names are hexified at paint. Convert an instance appearance to those keys at the instance, before calling ``table``.\n\n---\n\n## 3. Columns\n\nThe column argument is a list of dictionaries containing definition of how many columns there are, the order in which they exist, how to reference them, and any applicable formatting.\n\n*ex:*\n```json\ncolumns_list=[\n    {\n        \"name\": \"rev\"\n        \"width\": 60,\n        \"justify\": \"center\"\n    },\n    {\n        \"name\": \"updated\"\n        \"width\": 260,\n    },\n        \"name\": \"status\"\n        \"width\": 120,\n        \"fill_color\": \"yellow\",\n    }\n]\n```\n\n### Column Arguments\nEach field must have the following required keys:\n\n- `name` *(string)* Used to identify a column when defining contents later. Must be unique.\n- `width` *(number)* Self-explanatory (px)\n\nYou may add any formatting key as defined in the formatting section as needed.\n\nNote that the order of the items in the list represents the order in which they will be printed from left to right, regardless of the layout you've chosen for this table.\n\n---\n\n## 4. Content Structure\n\nThe table content will be referenced from information stored in this argument. It is a list (rows) of dictionaries (columns).\n\n```json\ncontent_list = [\n    {\n        \"format_key\": \"header\"\n        \"columns\": {\n            \"rev\": \"REV\",\n            \"updated\": \"UPDATED\",\n            \"status\": \"STATUS\",\n        }\n    },\n    {\n        \"columns\": {\n            \"rev\": \"1\",\n            \"updated\": \"12/6/25\",\n            \"status\": \"requires review\",\n        }\n    },\n    {\n        \"columns\": {\n            \"rev\": \"2\",\n            \"updated\": [\"12/6/25\", \"update incomplete\"],\n        }\n    },\n    {\n        \"format_key\": \"row_with_bubble\",\n        \"columns\": {\n            \"rev\": {\n                \"instance_name\": \"rev3-bubble\",\n                \"item_type\": \"flagnote\"\n            },\n            \"updated\": \"12/6/25\",\n            \"status\": \"clear\"\n        }\n    }\n]\n```\n\nContent (the root argument) is a list. Each entry of the root list is representative of a row's worth of data.\n\nEach entry of that list must contain the dictionary `columns` and may contain dictionary `format_key`.\n\n`format_key` may only contain one value which corresponds to the name of a key in the format dictionary. It selects the style of that row. If it is not defined, the format of that row will fall back to globals and defaults. Custom formatting of individual cells is not supported.\n\n`columns` is a dictionary that contains the actual content you want to appear in each column. The name of each key at this level must match one of the keys in the `columns` argument. It is agnostic to order, and by leaving a key out, simply nothing will appear in that cell. Existing formatting (cell fill and border) will still apply.\n\nThe value of each column key may take one of the following forms:\n\n- string or number → single-line text, prints directly\n- list[str] → multi-line text where the 0th element prints highest within the cell. Use format key `line_spacing` as needed.\n- dict → custom\n\n### Importing a Symbol into a Cell\n\nIf you add a dictionary to one of the content cells, content start/end groups will be written into your svg. This will allow the user to generate and/or import symbols into the table using their own logic, without regard for placement into the table.\n\n```python\n#from your macro or wherever you're building the table from...\nexample_symbol = {\n    \"lib_repo\": instance.get(\"lib_repo\"),\n    \"item_type\": \"flagnote\",\n    \"mpn\": instance.get(\"mpn\"),\n    \"instance_name\": f\"bubble{build_note_number}\",\n    \"note_text\": build_note_number,\n}\nsymbols_to_build=[example_symbol]\n\nsvg_utils.table(\n    layout_dict,\n    format_dict,\n    columns_list,\n    content_list,\n    os.dirname(path_to_table_svg),\n    artifact_id\n)\n\n# user import logic\nfor symbol in symbols_to_build:\n    path_to_symbol = #...\n    library_utils.pull(\n        symbol,\n        update_instances_file=False,\n        destination_directory=path_to_symbol,\n    )\n\n    svg_utils.find_and_replace_svg_group(\n        os.path.join(path_to_symbol, f\"{symbol.get('instance_name')}-drawing.svg\"),\n        symbol.get(\"instance_name\"),\n        path_to_table_svg,\n        symbol.get(\"instance_name\")\n    )",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "layout_dict": {},
+          "format_dict": {},
+          "columns_list": {},
+          "content_list": {},
+          "path_to_svg": {},
+          "contents_group_name": {}
+        },
+        "required": [
+          "layout_dict",
+          "format_dict",
+          "columns_list",
+          "content_list",
+          "path_to_svg",
+          "contents_group_name"
+        ]
+      }
+    },
+    {
+      "id": "svg_utils.label_svg",
+      "summary": "Use this when a build that is writing an SVG needs a text label in a box, aligned to a wire.",
+      "description": "Generate an SVG label: text in a rectangular box, aligned to a wire tangent.\n\nArgs:\n    x: X position in SVG **user units** (same space as path geometry)\n    y: Y position in SVG **user units**\n    angle: Wire tangent angle in degrees; text is rendered parallel to wire\n        via ``rotate(-angle)`` after :func:`upright_wire_label_angle`\n        (vertical text reads bottom→top, baseline on the right)\n    text: Label content (drafting ink, not a physical object)\n    text_color: Style text color (CSS name or hex)\n    background_color: Style fill for the box\n    outline: Style stroke for the box\n    font_size: Single control in SVG **user units**: nominal text height, rectangle height\n        ``≈ font_size + 2×margin``, width from content + padding, with ``margin = 0.32×font_size``.\n        Passed as ``font-size`` on ``<text>`` (presentation attribute), not CSS ``style``.\n    font_family: CSS font-family string\n    font_weight: CSS font-weight string\n\nReturns:\n    SVG string for the label group element",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": {},
+          "y": {},
+          "angle": {},
+          "text": {},
+          "text_color": {
+            "default": "black"
+          },
+          "background_color": {
+            "default": "white"
+          },
+          "outline": {
+            "default": "black"
+          },
+          "font_size": {
+            "default": 8
+          },
+          "font_family": {
+            "default": "Arial, Helvetica, sans-serif"
+          },
+          "font_weight": {
+            "default": "normal"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "angle",
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "svg_utils.draw_segments_across_paths",
+      "summary": "Use this when a build that is writing an SVG needs segment instances drawn along a 2D wire network, with parallel paths offset.",
+      "description": "Maps segment-type instances onto a 2D wire network, offsets parallel paths\nat shared nodes, draws each path and its labels, and returns raw SVG markup.\n\nJunction geometry:\n    - Parallel lanes sit ``segment_spacing`` apart, center to center, at a\n      fixed lateral offset from the wire.\n    - A wire end (a node with one segment) is a flat cap: the lanes stop on\n      the line through the node perpendicular to the wire.\n    - Every other node, and every waypoint, is a circle centered there. Its\n      radius puts the outermost lane 30° off the wire axis\n      (``half the bundle width / sin(30°)``), sized from the widest bundle at\n      that point. A lane meets the rim where it is still at its lateral\n      offset, and the half-chord spline sweeps through the circle.\n    - Circles keep their size where they overlap. When a lane's exit from\n      one circle lies past its entry onto the next, the two are swapped so\n      the lane runs forward. Along a row of overlapping circles, each\n      swapped run stays far enough from both nodes to leave room for their\n      sweeps, with more room on the side where the lane turns. A rim point\n      past a connector cap is left out, and a short run next to a sweep\n      that would still double back is dropped so the two sweeps merge.\n    - No spline handle reaches past the corner where its two tangent lines\n      meet, so a lopsided sweep does not bulge out past the turn.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_instances": {
+            "type": "array",
+            "description": "Instance dicts, each with: ``instance_name`` (str); from/to node fields (see ``from_node_id_field`` / ``to_node_id_field``); optional ``appearance`` (dict or str passed to ``draw_styled_path``; missing, empty, or without ``base_color`` draws the rainbow placeholder); optional ``print_name`` (label at the midpoint of each long sub-segment), ``print_name_at_end_a`` (label at the start of the path) and ``print_name_at_end_b`` (label at the end). Omit a label field to draw no label there."
+          },
+          "input_network_2D": {
+            "type": "object",
+            "description": "``{'nodes': {node_id: {'x': float, 'y': float}}, 'segments': {seg_uuid: {'node_at_end_a': node_id, 'node_at_end_b': node_id, 'waypoints': optional [{'x', 'y'}, ...] interior stations from A to B}}}``."
+          },
+          "stroke_width": {
+            "type": "number",
+            "description": "Inches, passed to ``draw_styled_path`` as ``stroke_width_inches`` (x96 for the SVG stroke-width)."
+          },
+          "segment_spacing": {
+            "type": "number",
+            "description": "Lateral spread between parallel wires at shared nodes, in input units."
+          },
+          "min_label_segment_length": {
+            "type": "number",
+            "description": "Shortest sub-segment that gets a midpoint label, in input units.",
+            "default": 30.0
+          },
+          "label_font_size": {
+            "type": "number",
+            "description": "SVG user units for ``label_svg`` (same space as node x/y). Block diagram callers should pass inches x 96 so text scales like stroke (e.g. ``0.5 * 96`` with ``stroke_width=0.5``).",
+            "default": 8
+          },
+          "from_node_id_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instance field whose value is the full from-node ID. None falls back to ``f\"{this_harness_from_device_refdes}.{this_harness_from_device_connector_name}\"``.",
+            "default": null
+          },
+          "to_node_id_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instance field whose value is the full to-node ID. None falls back to ``f\"{this_harness_to_device_refdes}.{this_harness_to_device_connector_name}\"``.",
+            "default": null
+          },
+          "trace_group_opacity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opacity for each trace ``<g>`` (e.g. ``1`` for fully opaque on save). None writes no ``opacity`` attribute.",
+            "default": null
+          },
+          "endpoint_contacts": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filled with each instance's path-end positions in SVG user units (the same point as its end label): ``{instance_name: {node_id: {\"x\", \"y\", \"tangent\", \"departs\"}}}``. ``tangent`` is the direction of travel in the same degrees ``draw_styled_path`` uses. ``departs`` is true at the path start and false at the path end.",
+            "default": null
+          },
+          "connector_node_ids": {
+            "anyOf": [
+              {
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Harness connector-node ids. A same-node trace turns around on nodes outside that set (the generated ``far`` stub) as well as on ``wirejunction-`` nodes, so two loopbacks on one connector take separate lanes. With the set omitted, only ``wirejunction-`` nodes are free ends. A trace whose ends are the same node is drawn out one segment to the nearest free end (the adjacent free node on the shortest segment, by model ``length``, else 2D distance) and back on the next lane (a short local U when that connector has no stub). Both contacts are kept: the node entry is the outbound contact, and ``__self_hop__`` holds ``start`` (from-channel) and ``end`` (to-channel).",
+            "default": null
+          },
+          "min_turn_radius": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Smallest circle traces turn on where they pass between two segments, in input units. None uses ``_TRACE_MIN_TURN_RADIUS_SPACINGS`` lane spacings.",
+            "default": null
+          }
+        },
+        "required": [
+          "input_instances",
+          "input_network_2D",
+          "stroke_width",
+          "segment_spacing"
+        ]
+      },
+      "returns": {
+        "type": "string",
+        "description": "Raw SVG markup for all paths and labels (no ``<svg>`` wrapper). Each trace is wrapped in ``<g id=\"...\" data-harnice-trace-label=\"...\" [opacity=\"...\"]>`` using ``instance_name`` for the trace group name attribute."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If a required node or path is not found in the network."
+        }
+      ]
+    },
+    {
+      "id": "svg_utils.draw_clean_line",
+      "summary": "Use this when a build that is writing an SVG needs a line between two instance locations.",
+      "description": "Generates SVG markup for a line connecting two instance locations, with optional arrowheads.\n\nCoordinates are given in inches and converted to pixels (96 dpi) with Y-axis\nflipped for the SVG coordinate system.\n\nArgs:\n    from_coords (tuple): Starting (x, y) in inches.\n    to_coords (tuple): Ending (x, y) in inches.\n    scale (float): Scale factor for arrowhead size and line thickness. Defaults to 1.\n    from_arrowhead (bool): If True, draw an arrowhead at the start. Defaults to False.\n    to_arrowhead (bool): If True, draw an arrowhead at the end. Defaults to True.\n    stroke (str): Style color token for the line. Defaults to \"black\".\n    thickness (float): Line thickness in pixels before scaling. Defaults to 1.\n\nReturns:\n    str: SVG markup string, or empty string if coordinates are identical.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "from_coords": {},
+          "to_coords": {},
+          "scale": {
+            "default": 1
+          },
+          "from_arrowhead": {
+            "default": false
+          },
+          "to_arrowhead": {
+            "default": true
+          },
+          "stroke": {
+            "default": "black"
+          },
+          "thickness": {
+            "default": 1
+          }
+        },
+        "required": [
+          "from_coords",
+          "to_coords"
+        ]
+      }
+    }
+  ]
+}

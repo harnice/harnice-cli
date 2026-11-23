@@ -1,0 +1,77 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/data/library_history.schema.json",
+  "version": "0.12.2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harnice library history",
+  "x-harnice-format": "tsv",
+  "x-harnice-file": "libhist.tsv in the revision folder",
+  "description": "What the most recent build imported from libraries. One row of the TSV file. The header row holds these column names.",
+  "type": "object",
+  "properties": {
+    "instance_name": {
+      "type": "string",
+      "description": "instance this import was recorded under; a macro uses its artifact id"
+    },
+    "mpn": {
+      "type": "string",
+      "description": "manufacturer part number that was pulled"
+    },
+    "item_type": {
+      "type": "string",
+      "description": "kind of part that was pulled, such as harness_connector, cable, backshell, or macro"
+    },
+    "lib_repo": {
+      "type": "string",
+      "description": "library URL, or \"local\""
+    },
+    "lib_subpath": {
+      "type": "string",
+      "description": "path under that library to the part folder"
+    },
+    "lib_desc": {
+      "type": "string",
+      "description": "description from the library revision history"
+    },
+    "lib_latest_rev": {
+      "type": "string",
+      "description": "latest revision of this part in the library"
+    },
+    "lib_rev_used_here": {
+      "type": "string",
+      "description": "revision copied into this project"
+    },
+    "lib_status": {
+      "type": "string",
+      "description": "status of that library revision"
+    },
+    "lib_releaseticket": {
+      "type": "string",
+      "description": "release ticket on that library revision, when the library records one"
+    },
+    "lib_datestarted": {
+      "type": "string",
+      "description": "date this part was first added to the library"
+    },
+    "lib_datemodified": {
+      "type": "string",
+      "description": "date this part was last modified in the library"
+    },
+    "lib_datereleased": {
+      "type": "string",
+      "description": "date this library revision was released, when that field is set"
+    },
+    "lib_drawnby": {
+      "type": "string",
+      "description": "author recorded on the library revision"
+    },
+    "lib_checkedby": {
+      "type": "string",
+      "description": "checker recorded on the library revision"
+    },
+    "project_editable_lib_modified": {
+      "type": "string",
+      "description": "the editable copy in this project differs from the library snapshot"
+    }
+  },
+  "additionalProperties": true
+}

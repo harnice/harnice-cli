@@ -231,7 +231,7 @@ If you are adding a **whole catalog** (every D-sub, every NEMA plug, every porta
 
 ## :material-book-open-variant: Library Utilities Reference
 
-For detailed information about library functions, see the [Library Utilities](../commands/_library_utils.md) documentation.
+For detailed information about library functions, see `api/library_utils.json` in the [schema](schema.md).
 
 Key functions:
 - `library_utils.pull()` - Import parts from libraries

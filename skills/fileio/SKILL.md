@@ -23,7 +23,12 @@ part number, a revision, and a filename. Do not modify a project file
 with `open`, `write`, or `json.dump`. Harnice functions write the lists
 and the networks. `fileio` tells you where they are.
 
-Arguments for these calls are on `docs/commands/_manipulating_files.md`.
+Arguments for these calls are in the schema: `schema/api/fileio.json`,
+`schema/api/state.json`, and `schema/api/cli.json`. The schema is in the
+installed package (`harnice --schema` prints the folder), at
+`src/harnice/schema/` in a clone of https://github.com/harnice/harnice-cli,
+or through the Harnice MCP server with `get_schema`. The file keys of every
+project type are in `schema/project_layout.json`.
 
 
 ## The two lookups
@@ -117,7 +122,7 @@ Folders, with `fileio.dirpath`:
 - `"instances"` → `instances.json`
 - `"block diagram"` → `blockdiagram.svg`
 - `"icd"` → `signals.tsv`
-- `"bom"` → `lists/bom.tsv`. Tab-separated. A system build script reads a placed device with `fileio.read_tsv("bom")`, finds the row by `device_refdes`, and parses the `configuration` cell with `json.loads`. A program outside Harnice opens the same file. Each answer is also in its own column named after the field id, before `configuration`, which is the last column (text: `TRUE` / `FALSE`, unset is blank, lists as JSON), for spreadsheets. Parse `configuration` when the type matters. The value is a string, a number, `True`, `False`, `None`, or a list of strings. A `json`, `yaml`, or `toml` field is still the document text. A device build script does not open this file. It reads `configuration["field_id"]`. The page is `docs/interacting_with_data/_reading_device_configurations.md`.
+- `"bom"` → `lists/bom.tsv`. Tab-separated. A system build script reads a placed device with `fileio.read_tsv("bom")`, finds the row by `device_refdes`, and parses the `configuration` cell with `json.loads`. A program outside Harnice opens the same file. Each answer is also in its own column named after the field id, before `configuration`, which is the last column (text: `TRUE` / `FALSE`, unset is blank, lists as JSON), for spreadsheets. Parse `configuration` when the type matters. The value is a string, a number, `True`, `False`, `None`, or a list of strings. A `json`, `yaml`, or `toml` field is still the document text. A device build script does not open this file. It reads `configuration["field_id"]`. The page is `docs/concepts/reading_device_configurations.md`.
 - `"circuits list"` → `lists/circuits.tsv`
 - `"post harness instances"` → `lists/instances_w_hrns.json`
 - `"system connector list"` → `lists/connectors.tsv`

@@ -1,0 +1,231 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/data/instances.schema.json",
+  "version": "0.12.2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harnice instances",
+  "x-harnice-format": "json",
+  "x-harnice-file": "instances.json in the revision folder",
+  "description": "Every item, idea, note, part, instruction, circuit, and drawing element of a harness or system. The single source of truth for the project. Keyed by instance_name. Each value is one instance; a blank column may be left out.",
+  "type": "object",
+  "additionalProperties": {
+    "$ref": "#/$defs/instance"
+  },
+  "$defs": {
+    "instance": {
+      "type": "object",
+      "properties": {
+        "harness": {
+          "description": "the physical harness (harness refdes) that this instance is part of"
+        },
+        "print_name": {
+          "description": "the non-unique, human-readable name of this instance, used for printing on output documents"
+        },
+        "bom_line_number": {
+          "description": "if this instance represents a physical procurable good, it gets assigned a line number on a bill of materials"
+        },
+        "mfg": {
+          "description": "manufacturer of this instance"
+        },
+        "mpn": {
+          "description": "manufacturer part number"
+        },
+        "item_type": {
+          "description": "what this instance is: harness_connector, backshell, cable, conductor, node, segment, note, flagnote, macro, and so on"
+        },
+        "location_type": {
+          "description": "node or segment; a node is a point, a segment is a length between nodes"
+        },
+        "segment_group": {
+          "description": "the group of segments that this instance is part of"
+        },
+        "segment_order": {
+          "description": "the sequential id of this item in its segment group"
+        },
+        "connector_group": {
+          "description": "a group of co-located parts (connectors, backshells, nodes)"
+        },
+        "channel_group": {
+          "description": "other instances associated with this one because they are part of the same channel will share this value"
+        },
+        "circuit_id": {
+          "description": "which signal this component is electrically connected to"
+        },
+        "circuit_port_number": {
+          "description": "the sequential id of this item in its signal chain"
+        },
+        "node_at_end_a": {
+          "description": "end A: a node id on a segment, or a cavity instance name on a conductor"
+        },
+        "node_at_end_b": {
+          "description": "end B: a node id on a segment, or a cavity instance name on a conductor"
+        },
+        "print_name_at_end_a": {
+          "description": "human-readable name of this instance if needed, associated with 'node_at_end_a'"
+        },
+        "print_name_at_end_b": {
+          "description": "human-readable name of this instance if needed, associated with 'node_at_end_b'"
+        },
+        "parent_csys_instance_name": {
+          "description": "the other instance upon which this instance's location is based"
+        },
+        "parent_csys_outputcsys_name": {
+          "description": "the specific output coordinate system of the parent that this instance's location is based"
+        },
+        "2d_translate": {
+          "description": "dict {x, y, rotate} in the parent CSYS; used by flattened drawings"
+        },
+        "3d_translate": {
+          "description": "6DOF dict {x, y, z, alpha, beta, gamma}; α about X, γ about Z, used by STEP"
+        },
+        "absolute_rotation": {
+          "description": "drawing heading in degrees; derive writes it on nodes and segments, flagnotes use 0"
+        },
+        "csys_children": {
+          "description": "imported csys children from library attributes file"
+        },
+        "cable_group": {
+          "description": "other instances associated with this one because they are part of the same cable will share this value"
+        },
+        "cable_identifier": {
+          "description": "which conductor in that cable this instance is assigned to (unique within the cable)"
+        },
+        "length": {
+          "description": "segment arc length from derive, or the routed length of a conductor or cable"
+        },
+        "length_tolerance": {
+          "description": "tolerance kept from the flattened CSV when derive rewrites a segment"
+        },
+        "diameter": {
+          "description": "apparent diameter of a segment, used when the segment is drawn"
+        },
+        "appearance": {
+          "description": "see harnice.utils.appearance for details"
+        },
+        "device_configuration": {
+          "description": "dict of filled configuration-setup answers by field id (from BOM)"
+        },
+        "note_type": {
+          "description": "build_note, rev_change_callout, bom_item, part_name, and other note kinds"
+        },
+        "note_number": {
+          "description": "if there is a counter involved (rev, bom, build_note, etc)"
+        },
+        "note_parent": {
+          "description": "the instance the note applies to. typically don't use this in the instances file, just note_utils"
+        },
+        "note_text": {
+          "description": "the content of the note"
+        },
+        "note_affected_instances": {
+          "description": "list of instances that are affected by the note"
+        },
+        "lib_repo": {
+          "description": "publicly traceable URL of the library this instance is from"
+        },
+        "lib_subpath": {
+          "description": "path to the instance within the library (directories between the project type and the part number)"
+        },
+        "lib_desc": {
+          "description": "description of the instance per the library's revision history"
+        },
+        "lib_latest_rev": {
+          "description": "the latest revision of the instance that exists in the remote library"
+        },
+        "lib_rev_used_here": {
+          "description": "the revision of the instance that is currently used in this project"
+        },
+        "lib_status": {
+          "description": "the status of the instance per the library's revision history"
+        },
+        "lib_releaseticket": {
+          "description": "release ticket on the library revision, when that library records one"
+        },
+        "lib_datestarted": {
+          "description": "the date this instance was first added to the library"
+        },
+        "lib_datemodified": {
+          "description": "the date this instance was last modified in the library"
+        },
+        "lib_datereleased": {
+          "description": "the date this instance was released in the library, if applicable, per the library's revision history"
+        },
+        "lib_drawnby": {
+          "description": "the name of the person who drew the instance, per the library's revision history"
+        },
+        "lib_checkedby": {
+          "description": "the name of the person who checked the instance, per the library's revision history"
+        },
+        "project_editable_lib_modified": {
+          "description": "a flag to indicate if the imported contents do not match the library's version (it's been locally modified)"
+        },
+        "lib_build_notes": {
+          "description": "recommended build notes that come with the instance from the library"
+        },
+        "lib_tools": {
+          "description": "recommended tools that come with the instance from the library"
+        },
+        "attributes_json": {
+          "description": "if an instance is imported with an attributes json attached, it's added here"
+        },
+        "device_side_refdes": {
+          "description": "if device_connector, refdes of the device it plugs into"
+        },
+        "device_side_connector_id": {
+          "description": "if device_connector, name of the connector it plugs into"
+        },
+        "device_side_connector_mpn": {
+          "description": "if device_connector, mpn of the connector it plugs into"
+        },
+        "device_side_from_cavity": {
+          "description": "if circuit, cavity on the from side (from circuits list harness_from_cavity)"
+        },
+        "device_side_to_cavity": {
+          "description": "if circuit, cavity on the to side (from circuits list harness_to_cavity)"
+        },
+        "harness_side_connector_id": {
+          "description": "asserted name of the mating harness connector (from system connector list)"
+        },
+        "this_harness_from_device_refdes": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the refdes of the device it interfaces with, just within this harness"
+        },
+        "this_harness_from_device_channel_id": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the channel id in the device it interfaces with, just within this harness"
+        },
+        "this_harness_from_device_connector_name": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the name of the connector it interfaces with, just within this harness"
+        },
+        "this_harness_to_device_refdes": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the refdes of the device it plugs into just within this harness"
+        },
+        "this_harness_to_device_channel_id": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the channel id in the device it plugs into, just within this harness"
+        },
+        "this_harness_to_device_connector_name": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the name of the connector it plugs into, just within this harness"
+        },
+        "this_channel_from_device_refdes": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the refdes of the device it interfaces with, at the very end of the channel"
+        },
+        "this_channel_from_device_channel_id": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the channel id in the device it interfaces with, at the very end of the channel"
+        },
+        "this_channel_to_device_refdes": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the refdes of the device it plugs into, at the very end of the channel"
+        },
+        "this_channel_to_device_channel_id": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the channel id in the device it plugs into, at the very end of the channel"
+        },
+        "this_channel_from_channel_type": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the type of the channel it interfaces with, at the very end of the channel"
+        },
+        "this_channel_to_channel_type": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the type of the channel it plugs into, at the very end of the channel"
+        },
+        "signal_of_channel_type": {
+          "description": "if this instance is a channel, circuit, conductor, etc, the signal of the channel it interfaces with, at the very end of the channel"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

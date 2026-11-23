@@ -1,0 +1,65 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/data/channel_map.schema.json",
+  "version": "0.12.2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harnice channel map",
+  "x-harnice-format": "tsv",
+  "x-harnice-file": "channels.tsv in a system revision folder",
+  "description": "Channels on devices within groups of connected harnesses. A completed pairing is a mapped channel. One row of the TSV file. The header row holds these column names.",
+  "type": "object",
+  "properties": {
+    "group_of_connected_harnesses": {
+      "type": "string",
+      "description": "harnesses linked through passthroughs (or a single standalone harness)"
+    },
+    "from_device_refdes": {
+      "type": "string",
+      "description": "device instance refdes of this channel endpoint (seeded by new())"
+    },
+    "from_device_channel_id": {
+      "type": "string",
+      "description": "channel id on that device (from its signals list)"
+    },
+    "from_repeat_channel_id": {
+      "type": "string",
+      "description": "required when that channel has two endpoints; blank otherwise"
+    },
+    "from_channel_type": {
+      "type": "string",
+      "description": "channel type of the from endpoint (from the signals list)"
+    },
+    "to_device_refdes": {
+      "type": "string",
+      "description": "device instance refdes of the mapped partner; blank until mapped"
+    },
+    "to_device_channel_id": {
+      "type": "string",
+      "description": "channel id of the mapped partner; blank until mapped"
+    },
+    "to_repeat_channel_id": {
+      "type": "string",
+      "description": "required when that channel has two endpoints; blank otherwise"
+    },
+    "to_channel_type": {
+      "type": "string",
+      "description": "channel type of the mapped partner; blank until mapped"
+    },
+    "multi_ch_junction_id": {
+      "type": "string",
+      "description": "set by map(..., multi_ch_junction_key=...); shared id for a multi-channel junction net"
+    },
+    "chain_of_connectors": {
+      "type": "string",
+      "description": "filled by passthrough_map.resolve(); semicolon-separated refdes.connector path (e.g. MIC3.J1;X1.A;X1.B;PREAMP1.J1)"
+    },
+    "chain_of_harnesses": {
+      "type": "string",
+      "description": "filled by passthrough_map.resolve(); semicolon-separated harness refdes hops (e.g. H1;H2)"
+    },
+    "manual_map_channel_python_equiv": {
+      "type": "string",
+      "description": "channel_map.map(...) call that produced this pairing; copy back into build instructions"
+    }
+  },
+  "additionalProperties": true
+}

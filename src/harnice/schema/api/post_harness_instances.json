@@ -1,0 +1,33 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/post_harness_instances.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: post_harness_instances",
+  "description": "Public functions of harnice.lists.post_harness_instances. A build.py calls them as post_harness_instances.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "post_harness_instances",
+  "python_module": "harnice.lists.post_harness_instances",
+  "topics": [
+    "Post-Harness Instances"
+  ],
+  "functions": [
+    {
+      "id": "post_harness_instances.rebuild",
+      "summary": "Rebuild the instances file to also append instances from every referenced harness design.",
+      "description": "Every instance on the system instances file is written first, unchanged. Then, for\neach harness on the BOM with ``design_exists`` set to ``TRUE`` (\"Design exists\"\nticked on the harness), every instance on its imported\n``instance_data/harness/{refdes}/instances.json`` is appended, with the columns in ``NAMESPACED_COLUMNS``\nand ``NAMESPACED_LIST_COLUMNS`` prefixed with ``{refdes}.`` and ``harness`` set to\nthe refdes. The system's own circuits therefore remain in the list as the\nrequirement, alongside the harness instances that implement them. Harnesses without\n\"Design exists\" ticked add nothing.\n\nWrites ``fileio.path(\"post harness instances\")`` with ``instances.write_file``.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "raises": [
+        {
+          "type": "FileNotFoundError",
+          "description": "If \"Design exists\" is ticked on a harness but its design was not imported into ``instance_data``."
+        },
+        {
+          "type": "ValueError",
+          "description": "If a namespaced column is not an instances file column, or if two instances end up sharing an ``instance_name``."
+        }
+      ]
+    }
+  ]
+}

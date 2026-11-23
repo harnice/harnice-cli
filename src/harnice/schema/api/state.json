@@ -1,0 +1,107 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/state.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: state",
+  "description": "Public functions of harnice.state. A build.py calls them as state.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "state",
+  "python_module": "harnice.state",
+  "topics": [
+    "Current State"
+  ],
+  "functions": [
+    {
+      "id": "state.partnumber",
+      "summary": "Use this when a build needs the part number or revision of the open revision in one of the formats \"pn\", \"R\", \"rev\", or \"pn-rev\".",
+      "description": "Return the current part number and/or revision in the requested format.\n\nAssumes `state.pn` and `state.rev` are set (e.g. by `fileio.verify_revision_structure()`).\nFor a part `\"mypart\"` and rev `1`:",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "format": {}
+        },
+        "required": [
+          "format"
+        ]
+      }
+    },
+    {
+      "id": "state.set_pn",
+      "summary": "Use this when the runner records the part number of the revision that is open. verify_revision_structure calls this. A build script does not.",
+      "description": "Set the current part number (e.g. `\"mypart\"`). Called by `fileio.verify_revision_structure()`.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "description": "Part number string, for example ``\"mypart\"``. Later calls to ``partnumber`` read this value."
+          }
+        },
+        "required": [
+          "x"
+        ]
+      }
+    },
+    {
+      "id": "state.set_rev",
+      "summary": "Use this when the runner records the revision token of the folder that is open. verify_revision_structure calls this. A build script reads state.rev instead.",
+      "description": "Set the current revision (number or string, e.g. 1 or \"A\"). Called by `fileio.verify_revision_structure()`.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "description": "Revision number or letter, for example ``1`` or ``\"A\"``. ``partnumber`` formats this as ``rev1`` or ``revA``."
+          }
+        },
+        "required": [
+          "x"
+        ]
+      }
+    },
+    {
+      "id": "state.set_project_type",
+      "summary": "Use this when the runner records the project type of the revision that is open. A build script does not call this.",
+      "description": "Set the current project type (e.g. `\"harness\"`, `\"system\"`).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "description": "Project type name, for example ``\"harness\"``, ``\"system\"``, or ``\"device\"``."
+          }
+        },
+        "required": [
+          "x"
+        ]
+      }
+    },
+    {
+      "id": "state.set_harness",
+      "summary": "Use this when the harness refdes of the build that is running needs to be recorded. system.build() clears it, and import_harness_from_harnice_system sets it to the harness being imported.",
+      "description": "Set the current harness context (used during build).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "description": "Harness name for this build. New instances pick it up when they do not set ``harness`` themselves."
+          }
+        },
+        "required": [
+          "x"
+        ]
+      }
+    },
+    {
+      "id": "state.set_file_structure",
+      "summary": "Use this when the runner records the file structure for the project type that is open. fileio.path and fileio.dirpath read it. A build script does not call this.",
+      "description": "Set the default file structure dict used by `fileio.path()` and `fileio.dirpath()`.\n\nThe CLI calls this with the current project type's `file_structure()` result.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "description": "File-structure dict. ``fileio.path`` and ``fileio.dirpath`` resolve keys against it."
+          }
+        },
+        "required": [
+          "x"
+        ]
+      }
+    }
+  ]
+}

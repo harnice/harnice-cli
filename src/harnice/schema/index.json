@@ -1,0 +1,183 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/index.json",
+  "version": "0.12.2",
+  "title": "Harnice schema",
+  "description": "Every schema file Harnice publishes. Paths are relative to this file. The files are generated from the Harnice code of the same version.",
+  "files": [
+    {
+      "path": "api/appearance.json",
+      "title": "Harnice build API: appearance",
+      "description": "Public functions of harnice.utils.appearance. A build.py calls them as appearance.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/available_network.json",
+      "title": "Harnice build API: available_network",
+      "description": "Public functions of harnice.lists.available_network. A build.py calls them as available_network.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/build_utils.json",
+      "title": "Harnice build API: build_utils",
+      "description": "Public functions of harnice.utils.build_utils. A build.py calls them as build_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/bundle_network_utils.json",
+      "title": "Harnice build API: bundle_network_utils",
+      "description": "Public functions of harnice.utils.bundle_network_utils. A build.py calls them as bundle_network_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/cable_utils.json",
+      "title": "Harnice build API: cable_utils",
+      "description": "Public functions of harnice.utils.cable_utils. A build.py calls them as cable_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/cad.json",
+      "title": "Harnice build API: cad",
+      "description": "Public functions of harnice.utils.cad. A build.py calls them as cad.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/channel_map.json",
+      "title": "Harnice build API: channel_map",
+      "description": "Public functions of harnice.lists.channel_map. A build.py calls them as channel_map.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/chosen_network.json",
+      "title": "Harnice build API: chosen_network",
+      "description": "Public functions of harnice.lists.chosen_network. A build.py calls them as chosen_network.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/chtype.json",
+      "title": "Harnice build API: chtype",
+      "description": "Public functions of harnice.project_types.chtype. A build.py calls them as chtype.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/circuit_utils.json",
+      "title": "Harnice build API: circuit_utils",
+      "description": "Public functions of harnice.utils.circuit_utils. A build.py calls them as circuit_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/circuits_list.json",
+      "title": "Harnice build API: circuits_list",
+      "description": "Public functions of harnice.lists.circuits_list. A build.py calls them as circuits_list.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/cli.json",
+      "title": "Harnice build API: cli",
+      "description": "Public functions of harnice.cli. A build.py calls them as cli.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/fileio.json",
+      "title": "Harnice build API: fileio",
+      "description": "Public functions of harnice.fileio. A build.py calls them as fileio.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/flattened_network.json",
+      "title": "Harnice build API: flattened_network",
+      "description": "Public functions of harnice.lists.flattened_network. A build.py calls them as flattened_network.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/instances.json",
+      "title": "Harnice build API: instances",
+      "description": "Public functions of harnice.lists.instances. A build.py calls them as instances.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/library_history.json",
+      "title": "Harnice build API: library_history",
+      "description": "Public functions of harnice.lists.library_history. A build.py calls them as library_history.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/library_utils.json",
+      "title": "Harnice build API: library_utils",
+      "description": "Public functions of harnice.utils.library_utils. A build.py calls them as library_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/note_utils.json",
+      "title": "Harnice build API: note_utils",
+      "description": "Public functions of harnice.utils.note_utils. A build.py calls them as note_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/passthrough_map.json",
+      "title": "Harnice build API: passthrough_map",
+      "description": "Public functions of harnice.lists.passthrough_map. A build.py calls them as passthrough_map.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/physical_body.json",
+      "title": "Harnice build API: physical_body",
+      "description": "Public functions of harnice.utils.physical_body. A build.py calls them as physical_body.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/post_harness_instances.json",
+      "title": "Harnice build API: post_harness_instances",
+      "description": "Public functions of harnice.lists.post_harness_instances. A build.py calls them as post_harness_instances.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/rev_history.json",
+      "title": "Harnice build API: rev_history",
+      "description": "Public functions of harnice.lists.rev_history. A build.py calls them as rev_history.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/signals_list.json",
+      "title": "Harnice build API: signals_list",
+      "description": "Public functions of harnice.lists.signals_list. A build.py calls them as signals_list.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/state.json",
+      "title": "Harnice build API: state",
+      "description": "Public functions of harnice.state. A build.py calls them as state.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/svg_utils.json",
+      "title": "Harnice build API: svg_utils",
+      "description": "Public functions of harnice.utils.svg_utils. A build.py calls them as svg_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/system_utils.json",
+      "title": "Harnice build API: system_utils",
+      "description": "Public functions of harnice.utils.system_utils. A build.py calls them as system_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "data/channel_map.schema.json",
+      "title": "Harnice channel map",
+      "description": "Channels on devices within groups of connected harnesses. A completed pairing is a mapped channel. One row of the TSV file. The header row holds these column names."
+    },
+    {
+      "path": "data/circuits_list.schema.json",
+      "title": "Harnice circuits list",
+      "description": "Every electrical connection the system needs to satisfy its channel and passthrough maps. One row of the TSV file. The header row holds these column names."
+    },
+    {
+      "path": "data/flattened_network.schema.json",
+      "title": "Harnice flattened network",
+      "description": "The 2D drawing layout of a harness. One row of the CSV file. The header row holds these column names."
+    },
+    {
+      "path": "data/instances.schema.json",
+      "title": "Harnice instances",
+      "description": "Every item, idea, note, part, instruction, circuit, and drawing element of a harness or system. The single source of truth for the project. Keyed by instance_name. Each value is one instance; a blank column may be left out."
+    },
+    {
+      "path": "data/library_history.schema.json",
+      "title": "Harnice library history",
+      "description": "What the most recent build imported from libraries. One row of the TSV file. The header row holds these column names."
+    },
+    {
+      "path": "data/passthrough_map.schema.json",
+      "title": "Harnice passthrough map",
+      "description": "Every passthrough channel in the system. One row of the TSV file. The header row holds these column names."
+    },
+    {
+      "path": "data/rev_history.schema.json",
+      "title": "Harnice rev history",
+      "description": "Every revision of a part and its release status. One row of the TSV file. The header row holds these column names."
+    },
+    {
+      "path": "data/signals_list.schema.json",
+      "title": "Harnice signals list",
+      "description": "Every signal going into or out of a device or disconnect. One row of the TSV file. The header row holds these column names."
+    },
+    {
+      "path": "project_layout.json",
+      "title": "Harnice project layout",
+      "description": "The files in a revision folder for each project type. A string is a file and its key for fileio.path(key). A dict is a folder; its key is the key for fileio.dirpath(key)."
+    }
+  ]
+}

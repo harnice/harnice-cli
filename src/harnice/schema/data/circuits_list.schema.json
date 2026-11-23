@@ -1,0 +1,93 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/data/circuits_list.schema.json",
+  "version": "0.12.2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harnice circuits list",
+  "x-harnice-format": "tsv",
+  "x-harnice-file": "circuits.tsv in a system revision folder",
+  "description": "Every electrical connection the system needs to satisfy its channel and passthrough maps. One row of the TSV file. The header row holds these column names.",
+  "type": "object",
+  "properties": {
+    "harness": {
+      "type": "string",
+      "description": "harness refdes that carries this hop, taken from chain_of_harnesses"
+    },
+    "harness_chain_index": {
+      "type": "string",
+      "description": "0-based index into channel map ``chain_of_harnesses`` for this segment"
+    },
+    "circuit_id": {
+      "type": "string",
+      "description": "sequential id of this row, one per signal per harness hop, starting at 0"
+    },
+    "from_signal": {
+      "type": "string",
+      "description": "from-side signal name; also the name used on passthrough hops"
+    },
+    "to_signal": {
+      "type": "string",
+      "description": "to-side signal name when circuits_list.force() paired different names; blank when both ends use from_signal"
+    },
+    "harness_from_refdes": {
+      "type": "string",
+      "description": "refdes at the from end of this harness hop"
+    },
+    "harness_from_channel_id": {
+      "type": "string",
+      "description": "channel id on that from-end refdes"
+    },
+    "harness_from_connector_name": {
+      "type": "string",
+      "description": "connector on that refdes for this signal"
+    },
+    "harness_from_cavity": {
+      "type": "string",
+      "description": "cavity of this signal on that connector"
+    },
+    "harness_to_refdes": {
+      "type": "string",
+      "description": "refdes at the to end of this hop; a junction id when the row ends on a multi-channel junction"
+    },
+    "harness_to_channel_id": {
+      "type": "string",
+      "description": "channel id on that to-end refdes; the signal name on a junction row"
+    },
+    "harness_to_connector_name": {
+      "type": "string",
+      "description": "connector on the to-end refdes; blank on a junction row"
+    },
+    "harness_to_cavity": {
+      "type": "string",
+      "description": "cavity of this signal on that connector; blank on a junction row"
+    },
+    "from_side_device_refdes": {
+      "type": "string",
+      "description": "channel-map from device; the same on every hop of the mapped channel"
+    },
+    "from_side_device_chname": {
+      "type": "string",
+      "description": "channel id on that from device"
+    },
+    "to_side_device_refdes": {
+      "type": "string",
+      "description": "channel-map to device; a junction id when the row ends on a multi-channel junction"
+    },
+    "to_side_device_chname": {
+      "type": "string",
+      "description": "channel id on that to device; the signal name on a junction row"
+    },
+    "from_channel_type": {
+      "type": "string",
+      "description": "channel type of the channel-map from endpoint"
+    },
+    "to_channel_type": {
+      "type": "string",
+      "description": "channel type of the channel-map to endpoint, or the junction's channel type"
+    },
+    "multi_ch_junction_id": {
+      "type": "string",
+      "description": "set when the circuit is from_channel.signal → mcj.signal"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,184 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/system_utils.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: system_utils",
+  "description": "Public functions of harnice.utils.system_utils. A build.py calls them as system_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "system_utils",
+  "python_module": "harnice.utils.system_utils",
+  "topics": [
+    "General"
+  ],
+  "functions": [
+    {
+      "id": "system_utils.create_instances_from_circuits_list",
+      "summary": "Use this when a system build needs connector, cavity, channel, and circuit instances created from the circuits list.",
+      "description": "Creates connector, cavity, channel, and circuit instances from the circuits list.\n\nIntended to be called from system build instructions (after ``circuits_list.new()``).\nBOM devices/harnesses are imported earlier in ``system.build()`` via\n``_import_bom_devices``.\n\nFor each circuit, it creates:\n\n- Connector instances (at both ends, with MPN lookup from system connector list)\n- Connector cavity instances (at both ends)\n- Circuit instance. ``print_name`` is\n  ``{signal}_of_{from_device}.{from_ch}<->{to_device}.{to_ch}``;\n  ``print_name_at_end_a`` / ``print_name_at_end_b`` are the from/to cavities.\n- Channel instances. ``print_name`` is\n  ``{from_device}.{from_ch} <-> {to_device}.{to_ch}``;\n  ``print_name_at_end_a`` / ``print_name_at_end_b`` are the mapped device\n  channel IDs.\n- Harness-channel instances use the same ``print_name``, but end labels are\n  the hop-local channel IDs (``harness_from_channel_id`` /\n  ``harness_to_channel_id``) so a passthrough hop shows that passthrough\n  channel, not the far-end device channel.\n- Harness-channel instance names are ``{harness}-{harness_chain_index}:channel-…``\n\nConnector nodes (and parenting connectors to them) are created later when\nthe harness is imported via ``import_harness_from_harnice_system``.\n\nAfter processing all circuits, the function updates device connector instances with\ndevice-side and harness-side connector information from the system connector list.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "system_utils.import_harness_from_harnice_system",
+      "summary": "Use this when a harness that comes from a system needs that system's instances for one harness refdes.",
+      "description": "Import harness instances from a system revision's instances file for one harness.\n\nResolves the system revision folder from ``fileio.path(\"repository locations\")`` as\n``{local_path}/{system_lib_subpath}/{system_pn}/rev{system_rev}``,\nthen reads ``fileio.path(\"instances\")`` from that folder,\nsets ``state.harness`` to ``target_harness``, and copies every instance whose\n``harness`` column matches into the current harness instances file. Circuit\ninstances are imported as conductors (same fields,\n``item_type`` set to ``conductor``). ``print_name``, ``print_name_at_end_a``,\n``print_name_at_end_b``, and ``appearance`` are copied exactly from the circuit,\nas are cable recommendations (``mpn``, ``lib_repo``, ``lib_subpath``,\n``cable_group``, ``cable_identifier``). Device connector instances are imported\nas harness connectors (same fields, ``item_type`` set to ``harness_connector``,\nkeyed by ``harness_side_connector_id``), parented to a matching ``node`` instance\n(``{harness_side_connector_id}.node``) created for each. Device connector\ncavities are renamed from\n``{device}.{device_connector}.{cavity}`` to\n``{harness_side_connector_id}.{cavity}``. Print names are set at creation:\nharness connectors use the connector group, cavities use ``cavity {id}``,\nand nodes use the instance name. Then seeds a node for each connector group\nvia ``instances.seed_connector_nodes()``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "system_pn": {
+            "type": "string",
+            "description": "Part number of the system whose harness you are importing."
+          },
+          "system_rev": {
+            "type": "string",
+            "description": "System revision label as used in folder/file names (e.g. ``\"rev1\"``)."
+          },
+          "system_lib_repo": {
+            "type": "string",
+            "description": "Library repository URL as listed in ``repository_locations.csv``."
+          },
+          "system_lib_subpath": {
+            "type": "string",
+            "description": "Path from that library root to the system PN folder. Empty string if the PN folder sits directly under the library root."
+          },
+          "target_harness": {
+            "type": "string",
+            "description": "Harness reference designator to import."
+          }
+        },
+        "required": [
+          "system_pn",
+          "system_rev",
+          "system_lib_repo",
+          "system_lib_subpath",
+          "target_harness"
+        ]
+      },
+      "raises": [
+        {
+          "type": "FileNotFoundError",
+          "description": "If the system instances file file does not exist."
+        },
+        {
+          "type": "ValueError",
+          "description": "If required arguments are missing, if ``system_lib_repo`` is not in ``repository_locations.csv``, if no connectors/circuits exist for ``target_harness``, or if a mating connector on that harness is unnamed."
+        }
+      ]
+    },
+    {
+      "id": "system_utils.connector_of_channel",
+      "summary": "Use this when a system build needs the connector id for one channel endpoint.",
+      "description": "Connector id for a channel endpoint.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "array",
+            "description": "`(device_refdes, channel_id)` or `(device_refdes, channel_id, repeat_channel_id)` when that channel has two endpoints."
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "returns": {
+        "type": "string",
+        "description": "The ``connector_id`` for that endpoint."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the connector is not found for the given channel."
+        }
+      ]
+    },
+    {
+      "id": "system_utils.find_connector_with_no_circuit",
+      "summary": "Use this when a system build should stop if a connector has no circuit.",
+      "description": "Validates that all connectors have associated circuits.\n\nChecks each connector in the connector list to ensure it has at least one\ncorresponding circuit in the circuits list. Skips connectors whose\n``mating_harness_refdes`` is ``<unmated>`` or contains ``\"unconnected\"``. Raises an\nerror if any connector lacks a circuit.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "connector_list": {
+            "type": "array",
+            "description": "List of connector dictionaries from the system connector list (columns include ``device_refdes``, ``device_connector``, ``mating_harness_refdes``, …)."
+          },
+          "circuits_list": {
+            "type": "array",
+            "description": "List of circuit dictionaries from the circuits list."
+          }
+        },
+        "required": [
+          "connector_list",
+          "circuits_list"
+        ]
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If a connector is found that has no associated circuits. The error message suggests checking the channel map and channel compatibility."
+        }
+      ]
+    },
+    {
+      "id": "system_utils.verify_harness_conductors_against_circuits_list",
+      "summary": "Use this when a system build should stop if one imported harness design's conductors do not satisfy the circuits required by the parent system.",
+      "description": "Checks one harness using only the post harness instances file, so it checks the same\ndata that later system outputs read. Rebuild that list first in the build\ninstructions, because the automatic rebuild only runs after they finish. Read it\nonce and pass the rows to each call, so the file is not re-read for every harness:\n\n```python\npost_harness_instances.rebuild()\npost_harness_instances = fileio.read_tsv(\"post harness instances\")\nfor bom_row in fileio.read_tsv(\"bom\"):\n    if bom_row.get(\"harness\") == \"TRUE\" and bom_row.get(\"design_exists\") == \"TRUE\":\n        system_utils.verify_harness_conductors_against_circuits_list(\n            bom_row[\"device_refdes\"], post_harness_instances\n        )\n```\n\nOnly four kinds of row are used, all with ``harness`` equal to ``harness_refdes``:\n\n- **System rows** (the system's own rows, unchanged): ``circuit`` rows and\n  ``device_connector`` rows.\n- **Harness rows** (the harness design's rows, with names prefixed with\n  ``{harness_refdes}.``, for example ``TEST-2.P0``): ``conductor`` rows and\n  ``harness_connector`` rows. They are only in the list when \"Design exists\" is\n  ticked on the harness, which is why the loop above checks ``design_exists``.\n\nTwo things are checked:\n\n- **Connector names.** The system's ``device_connector`` rows on this harness name\n  the harness connector that mates there (``harness_side_connector_id``). That set of\n  names must be exactly the same as the harness rows' ``harness_connector`` names. Which\n  device each connector mates with is not compared.\n- **Circuits.** Every system ``circuit`` row on this harness must be carried by a\n  harness row ``conductor``. Each circuit end (``node_at_end_a`` / ``node_at_end_b``, such\n  as ``SNK-0.J1.2``) is turned into a harness connector name and cavity through the\n  ``device_connector`` rows (``SNK-0.J1.2`` becomes ``P0`` cavity ``2``). A conductor\n  whose two ends (such as ``TEST-2.P0.2``) are those same two points, in either order,\n  carries the circuit. A circuit with a blank cavity on either end always fails.\n  Extra conductors that carry no circuit are allowed.\n\nEvery problem in this harness (connector name mismatches and circuits no conductor\ncarries) is collected before raising, so one error lists them all for this harness.\nTo report every harness instead of stopping at the first that fails, wrap each call\nin ``try`` inside the loop.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "harness_refdes": {
+            "type": "string",
+            "description": "Reference designator of the harness to check, such as ``\"TEST-2\"``."
+          },
+          "post_harness_instances": {
+            "type": "array",
+            "description": "Rows of the post harness instances file, as returned by ``fileio.read_tsv(\"post harness instances\")``. They are not changed."
+          }
+        },
+        "required": [
+          "harness_refdes",
+          "post_harness_instances"
+        ]
+      },
+      "raises": [
+        {
+          "type": "HarnessDesignError",
+          "description": "If anything is wrong. It is a ``ValueError``. Its message has one line per problem, and ``err.problems`` lists each problem as a dict with a ``\"kind\"`` and a ``\"message\"``, so build instructions can accept some kinds and still fail on the rest. The kinds are listed on ``HarnessDesignError``."
+        }
+      ]
+    },
+    {
+      "id": "system_utils.mpn_of_device_refdes",
+      "summary": "Use this when a system build needs the manufacturer part number of a device reference designator.",
+      "description": "Looks up manufacturer part number information for a device reference designator.\n\nSearches the BOM (Bill of Materials) for a device with the given reference designator\nand returns its manufacturer, part number, and revision.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "refdes": {
+            "type": "string",
+            "description": "Device reference designator to look up (e.g., `\"J1\"`, `\"X1\"`)."
+          }
+        },
+        "required": [
+          "refdes"
+        ]
+      },
+      "returns": {
+        "type": "array",
+        "description": "A tuple of `(MFG, MPN, rev)` if found, or `(None, None, None)` if not found."
+      }
+    },
+    {
+      "id": "system_utils.make_connector_list",
+      "summary": "Use this when a system build needs the system connector list rebuilt from the block diagram. system.build() writes it before the script.",
+      "description": "Build the system connector list TSV from the block diagram SVG.\n\nReads ``fileio.path(\"block diagram\")``, writes ``fileio.path(\"system connector list\")``,\nand updates ``system.connector_list``.\nEach row is one harness connector circle under a placed **device**\nsymbol—every connector on every placed instance, whether or not a harness wire mates to\nit. When a harness wire endpoint is within mate tolerance of the connector,\n``mating_harness_refdes`` is taken from that harness cluster's refdes marker (blank if the\ncluster has no marker). When no harness wire mates to the connector,\n``mating_harness_refdes`` is ``<unmated>``. Multiple wire segments meeting the same\nconnector still produce a single row. ``device_connector_mpn`` is resolved from each\ninstance's signals list by ``connector_id``. The\n``external_interface_flag`` column is ``TRUE`` when the block diagram has an\n``external-interface-flag`` polygon whose ``data-mating-pos`` matches that connector's\nrounded world position (same key as the editor's yellow mating connector). The\n``mating_harness_asserted_connector_name`` column is the ``data-name`` on the yellow\n``mating connector`` circle at that same rounded world position (empty when unnamed).\n\n``system.drawn_harness_colors`` is set to each drawn harness's line color.\n\n``mating_bus`` names the bus whose segment ends on that connector (the first\nsegment id of that bus in sorted order), or is blank. A connector that only a\nbus reaches stays ``<unmated>`` until ``harnesses.add_connector()`` puts a\nharness on it. ``system.drawn_harness_buses`` is set to every drawn harness\nrefdes with the buses its runs touch.\n\n**Columns:** ``CONNECTOR_LIST_COLUMNS``.\n\n``group_of_connected_harnesses`` is the equivalence class of ``mating_harness_refdes``\nvalues linked through passthroughs: harnesses mated to the two faces of the same\npassthrough channel are unioned. Labels are sorted harness names joined by ``+``\n(e.g. ``H1+H2``). ``<unmated>`` is not grouped; those rows keep an empty\n``group_of_connected_harnesses``.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/channel_map.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: channel_map",
+  "description": "Public functions of harnice.lists.channel_map. A build.py calls them as channel_map.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "channel_map",
+  "python_module": "harnice.lists.channel_map",
+  "topics": [
+    "Channel Map"
+  ],
+  "functions": [
+    {
+      "id": "channel_map.read",
+      "summary": "Use this when a system build needs every row of the channel map in the revision that is open.",
+      "description": "Return the channel map (cached).",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "channel_map.new",
+      "summary": "Use this when a system build is starting a blank channel map. system.build() calls this before the script and replaces the file. A system script does not call it again.",
+      "description": "Makes a new blank channel map. Overwrites existing channel map.\n\nSeeds one row per channel endpoint, including both faces of a passthrough.\nAuto-map skips those multi-endpoint rows; ``map()`` uses a 3-tuple to name\na face.\n\nArgs: none\n\nReturns: none",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "channel_map.map",
+      "summary": "Use this when a system build needs one channel endpoint patched to another, or landed on a multi-channel junction, and the channel types are compatible.",
+      "description": "Map one channel endpoint to another (a patch), or consume it onto a\nmulti-channel junction.\n\nEach key is ``(device_refdes, channel_id)`` when that channel has one\nendpoint, or ``(device_refdes, channel_id, repeat_channel_id)`` when it\nhas two. A 3-tuple on a single-instance channel is an error; omitting the\nrepeat on a two-instance channel is an error.\n\nDual-map is two calls to the two repeats of the same passthrough. That\nconsumes both faces as patch ends and does not write a passthrough-map row.\n\nBoth endpoints must belong to the same ``group_of_connected_harnesses``.\nUnmated terminating connectors are in no group. An unmated passthrough\nface still belongs to the group of its other, mated face.\n\nA patch may end by crossing a device only if the destination face has no\nharness. If that face has a harness, the last hop must be that harness.\n\nPass ``multi_ch_junction_key=\"jcn1\"`` instead of ``to_key`` to consume\n``from_key`` and write ``jcn1`` as ``multi_ch_junction_id``. Several rows\ncan share that id (connecting those channels to each other) without\npairing to a single partner. A channel may join only if its type is, or\nis compatible with, every other member already on that junction.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "from_key": {
+            "description": "Endpoint to map. ``(device_refdes, channel_id)`` when the channel has one endpoint, or ``(device_refdes, channel_id, repeat_channel_id)`` when it has two. A 3-tuple on a single-endpoint channel is an error, and omitting the repeat on a two-endpoint channel is an error."
+          },
+          "to_key": {
+            "description": "Other endpoint of the patch, in the same tuple shape as ``from_key``. Both ends must belong to the same group of connected harnesses. Optional. Omit it, or pass None, when you pass ``multi_ch_junction_key`` instead.",
+            "default": null
+          },
+          "multi_ch_junction_key": {
+            "description": "Junction id, such as ``\"jcn1\"``, that consumes ``from_key``. Every channel that shares that id is connected, without pairing to one partner. The channel type must be compatible with members already on the junction. Do not pass this together with ``to_key``. Optional.",
+            "default": ""
+          }
+        },
+        "required": [
+          "from_key"
+        ]
+      }
+    },
+    {
+      "id": "channel_map.force",
+      "summary": "Use this when a system build needs one channel endpoint patched to another even though the channel types do not match. Pair the signals with circuits_list.force before circuits_list.new.",
+      "description": "Map one channel endpoint to another regardless of channel-type compatibility.\n\nSame key, group, and face rules as ``map()``. A 1:1 patch only: there is\nno ``multi_ch_junction_key``. ``map()`` is unchanged and does not record\na pending patch.\n\nSignal names still pair by name when both channel types list the same\nset, and ``circuits_list.new()`` compiles those circuits as usual. When\nthe sets differ, the patch is recorded as pending. Call\n``circuits_list.force()`` with a from-signal → to-signal dict, and drop\nevery to-side signal you are leaving unwired, before\n``circuits_list.new()``. A pending patch still waiting at circuit compile\nraises ``ValueError``.\n\nThe circuit's ``from_signal`` is the from-side name. A from-side signal cannot\nbe left unwired. If the from channel has a name the to channel does not,\nswap the endpoints so that extra name is on the to side, then drop it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "from_key": {},
+          "to_key": {}
+        },
+        "required": [
+          "from_key",
+          "to_key"
+        ]
+      }
+    },
+    {
+      "id": "channel_map.flatten",
+      "summary": "Use this when a system build needs the flattened channel map of this system and the subsystems it contains.",
+      "description": "Write ``maps/channel_map_flattened.tsv`` for this system and every child subsystem.\n\nReads this system's channel map, then the channel map imported with each\nchild subsystem, recursively. An imported subsystem channel map is the\nsource of truth for which endpoints were mapped. This does not re-run\nchannel mapping inside the subsystem.\n\nA passthrough channel whose two faces are both mapped patch ends is folded\ninto one row between the outer endpoints before subsystem prefixes are\napplied. The lexicographically smaller outer endpoint (refdes, channel id,\nrepeat) is the from side. ``chain_of_connectors`` records the disconnect\nbetween them (``SNK-0.J1;X-6.B;X-6.A;SNK-3.J1``). ``chain_of_harnesses``\non that row is left blank. A chain of dual-mapped disconnects folds to the\ntwo outer devices, with every disconnect in the connector chain. A channel\nwith only one face mapped stays as that one patch. A row that already joins\nthe two faces is left unchanged. Rows with no partner and no\nmulti-channel junction are omitted. A junction row is kept. The flat\nchannel map is not rewritten.\n\nRows from a subsystem prefix that subsystem's instance name onto\n``group_of_connected_harnesses``, ``from_device_refdes``,\n``to_device_refdes``, ``multi_ch_junction_id``, ``chain_of_connectors``,\nand ``chain_of_harnesses``. A list is prefixed per entry (``AMP.H1+AMP.H2``,\n``AMP.H1;AMP.H2``, ``AMP.MIC3.J1;AMP.X1.A``). Nested subsystems accumulate\nprefixes (``AMP.PRE.MIC1``). ``from_repeat_channel_id``,\n``to_repeat_channel_id``, and ``manual_map_channel_python_equiv`` are\nomitted. ``from_channel_type_description`` and\n``to_channel_type_description`` sit beside the channel type columns and\nare the ``description`` from that type's ``channel_types.tsv``. Channel\nids and channel types are copied unchanged. This system's own rows are\nnot prefixed.\n\nCall after channel mapping, including\n``map_unmapped_compatibles_alphabetically()``. The sheet snapshots the\nchannel map as it stands at the call.\n\nArgs: none\n\nReturns: the written rows",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "channel_map.already_mapped",
+      "summary": "Use this when a system build needs to know whether one channel endpoint is already consumed by a map or a route.",
+      "description": "Return whether an endpoint is already in the mapped-channels set.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "Endpoint key in the same shape ``map`` uses: ``(device_refdes, channel_id)`` or ``(device_refdes, channel_id, repeat_channel_id)``."
+          }
+        },
+        "required": [
+          "key"
+        ]
+      }
+    },
+    {
+      "id": "channel_map.already_mapped_set",
+      "summary": "Use this when a system build needs every channel endpoint already consumed by map or route.",
+      "description": "Return the set of endpoint keys already consumed by ``map`` or ``route``.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "channel_map.already_mapped_set_append",
+      "summary": "Use this when a system build needs to mark one channel endpoint as already consumed.",
+      "description": "Mark one endpoint as already mapped.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "Endpoint key in the same shape ``map`` uses: ``(device_refdes, channel_id)`` or ``(device_refdes, channel_id, repeat_channel_id)``. Raises if that key is already in the mapped set."
+          }
+        },
+        "required": [
+          "key"
+        ]
+      }
+    }
+  ]
+}

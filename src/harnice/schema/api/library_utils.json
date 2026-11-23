@@ -1,0 +1,121 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/library_utils.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: library_utils",
+  "description": "Public functions of harnice.utils.library_utils. A build.py calls them as library_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "library_utils",
+  "python_module": "harnice.utils.library_utils",
+  "topics": [
+    "Part Libraries"
+  ],
+  "functions": [
+    {
+      "id": "library_utils.pull",
+      "summary": "Use this when a build needs a library part copied into this project's instance_data.",
+      "description": "Imports a part from the library into the project.\n\nCopies a part (device, connector, cable, etc.) from the library repository into\nthe project's `instance_data` directory. Handles revision selection, file copying,\nand updating the instances file and library history. The function:\n\n1. Validates required fields (`instance_name`, `lib_repo`, `mpn`)\n2. Determines which revision to use (specified or latest available)\n3. Copies the library revision to `lib`\n4. Copies editable files to the instance directory (only if not already present)\n5. Updates the instances file with library metadata\n6. Records the import in library history\n\nWhen ``include_filenames`` is provided, only those top-level files are copied\ninto both the library snapshot and editable layer. ``replace_destination``\nremoves the previous imported destination after the source revision and\nrequested files have been validated.\n\nA system import also copies ``maps/channels.tsv`` to the instance. That file\nis the source of truth for a parent system's flattened channel map.\n\nIf the library cannot be found and the destination already contains instance\ndata, the existing files are kept and a warning is printed. The build\ncontinues. The same error is still raised when the destination has no\ninstance data.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_dict": {
+            "type": "object",
+            "description": "Dictionary containing part information with required keys: - `instance_name` (str): Name for this instance in the project - `lib_repo` (str): Library repository URL or `\"local\"` for local library - `mpn` (str): Manufacturer part number - `item_type` (str): Type of item (device, connector, cable, etc.) - `lib_subpath` (str, optional): Subpath within the library - `lib_rev_used_here` (str, optional): Specific revision to use (e.g., `\"1\"`, `\"rev1\"`, `\"A\"`)"
+          },
+          "update_instances_file": {
+            "type": "boolean",
+            "description": "If `True`, updates the instances file with library metadata. Defaults to `True`.",
+            "default": true
+          },
+          "destination_directory": {
+            "type": "string",
+            "description": "Custom destination directory. If `None`, defaults to `instance_data/{item_type}/{instance_name}`.",
+            "default": null
+          },
+          "record_library_history": {
+            "type": "boolean",
+            "description": "If `True`, appends to library history. Set to `False` for scratch/temp imports (e.g. GUI place preview).",
+            "default": true
+          },
+          "include_filenames": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Restrict the imported payload to these top-level files.",
+            "default": null
+          },
+          "replace_destination": {
+            "type": "boolean",
+            "description": "Replace the destination rather than retaining existing editable files.",
+            "default": false
+          }
+        },
+        "required": [
+          "input_dict"
+        ]
+      },
+      "returns": {
+        "type": "string",
+        "description": "Path to the destination directory where the part was imported."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If required fields (`lib_repo`, `mpn`, `item_type`) are blank. Also if the library repository cannot be resolved and the destination has no instance data."
+        },
+        {
+          "type": "FileNotFoundError",
+          "description": "If the library part or revision cannot be found and the destination has no instance data."
+        }
+      ]
+    },
+    {
+      "id": "library_utils.get_local_path",
+      "summary": "Use this when a build needs the local checkout of a library URL recorded in repository locations.",
+      "description": "Looks up the local filesystem path for a library repository URL.\n\nReads the `repository_locations.csv` file to find the mapping between a library\nrepository URL and its local filesystem path. If the CSV file doesn't exist,\nit creates one whose general-library row points at ``harnice-general-library/``\nin this Harnice checkout. The URL stays\n``https://github.com/harnice/harnice-general-library``.\n\nThe lookup is case-insensitive. The local path is expanded (e.g., `~` is expanded\nto the user's home directory).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "lib_repo": {
+            "type": "string",
+            "description": "Library repository URL to look up (e.g., `\"https://github.com/harnice/harnice-general-library\"`)."
+          },
+          "instance_name": {
+            "type": "string",
+            "description": "Instance being imported, included in lookup errors.",
+            "default": null
+          },
+          "mpn": {
+            "type": "string",
+            "description": "Manufacturer part number being imported, included in lookup errors.",
+            "default": null
+          },
+          "lib_subpath": {
+            "type": "string",
+            "description": "Library subpath being imported, included in lookup errors.",
+            "default": null
+          }
+        },
+        "required": [
+          "lib_repo"
+        ]
+      },
+      "returns": {
+        "type": "string",
+        "description": "Local filesystem path to the library repository."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the library repository URL is not found in the CSV file, or if no local path is specified for the repository."
+        }
+      ]
+    }
+  ]
+}

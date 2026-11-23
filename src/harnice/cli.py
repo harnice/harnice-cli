@@ -103,6 +103,11 @@ def main():
         _print_docs_dir()
         return
 
+    if len(sys.argv) >= 2 and sys.argv[1] == "--schema":
+        # The schema ships next to this file in both a clone and an install.
+        print(os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema"))
+        return
+
     if len(sys.argv) >= 2 and sys.argv[1] == "--verify-revision":
         from harnice import fileio as fileio_mod
 
@@ -113,6 +118,12 @@ def main():
         from harnice.project_types import part
 
         part.check_drawings(sys.argv[2:])
+        return
+
+    if len(sys.argv) >= 2 and sys.argv[1] in ("mcp", "--mcp"):
+        from harnice import mcp_server
+
+        mcp_server.serve()
         return
 
     if len(sys.argv) >= 2 and sys.argv[1] == "--gui-server":

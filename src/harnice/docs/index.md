@@ -4,7 +4,6 @@
 
 It designs harnesses for you... and does so much more... *nicely*!
 
-
 !!! note "Beta"
     **Harnice is in beta.** File formats, build instructions, and project layout can still change. Backwards compatibility with your existing files across updates is not yet assured. It's super close, but I can't guarantee it yet.
 
@@ -22,7 +21,6 @@ After purchase, check your email for a license key. Open Harnice and paste it on
 Submit bugs, feature requests: [`new issue`](https://github.com/harnice/Harnice/issues/new)
 
 Send me an email: [`harnice.io@gmail.com`](mailto:harnice.io@gmail.com)
-
 
 ---
 ## :material-elevator-up: What's the elevator pitch?
@@ -71,7 +69,7 @@ If your electrical system can be implemented by simple logic statements, Harnice
 
 ![Interactive system-wide channel map and connection data](index_images/Xnip2026-09-24_18-43-26.png)
 
-- **Device solids, fastened in the system.** A device build writes a body. The system physical model mates those bodies together. See [CAD](interacting_with_data/cad.md).
+- **Device solids, fastened in the system.** A device build writes a body. The system physical model mates those bodies together. See [CAD](concepts/cad.md).
 
 - **Real routing, in context.** Lay out harnesses around your hardware in 3D, with lengths calculated from the route.
 
@@ -91,7 +89,7 @@ Probably. Harnice gives you Python at the center of the build, so your own rules
 
 ![Writing harness build rules in Harnice's built-in Python editor](index_images/Xnip2026-09-24_19-44-00.png)
 
-Need something bigger? Build a **[Macro](project_types/_macro.md)**: a revision-controlled mini-project with its own files and history. Use one that ships with Harnice or write exactly what your workflow needs.
+Need something bigger? Build a **[Macro](concepts/macros.md)**: a revision-controlled mini-project with its own files and history. Use one that ships with Harnice or write exactly what your workflow needs.
 
 ---
 
@@ -104,4 +102,4 @@ Need something bigger? Build a **[Macro](project_types/_macro.md)**: a revision-
 
 - Harnice does not invent catalog parts for you. Libraries are still the barrier to entry. The way through is a **part family**: Python that encodes a how-to-order table and emits every legal SKU. That includes a catalog of devices, one device project per part number. The [Building with AI](ai_prompts.md) page points at the part-family skill in the command-line repository.
 
-- Harnice does not type your device pinout for you. The same [Building with AI](ai_prompts.md) page points at the device signals-list skill. Give it an ICD, datasheet, or spreadsheet. 
+- Harnice does not type your device pinout for you. The same [Building with AI](ai_prompts.md) page points at the device signals-list skill. Give it an ICD, datasheet, or spreadsheet.

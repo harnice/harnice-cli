@@ -1,0 +1,79 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/data/passthrough_map.schema.json",
+  "version": "0.12.2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harnice passthrough map",
+  "x-harnice-format": "tsv",
+  "x-harnice-file": "passthrough.tsv in a system revision folder",
+  "description": "Every passthrough channel in the system. One row of the TSV file. The header row holds these column names.",
+  "type": "object",
+  "properties": {
+    "A-side_device_refdes": {
+      "type": "string"
+    },
+    "A-side_device_channel_id": {
+      "type": "string"
+    },
+    "A-side_device_channel_type": {
+      "type": "string"
+    },
+    "B-side_device_refdes": {
+      "type": "string"
+    },
+    "B-side_device_channel_id": {
+      "type": "string"
+    },
+    "B-side_device_channel_type": {
+      "type": "string"
+    },
+    "passthrough_device_refdes": {
+      "type": "string"
+    },
+    "passthrough_channel_id": {
+      "type": "string"
+    },
+    "A-passthrough_channel_type": {
+      "type": "string"
+    },
+    "B-passthrough_channel_type": {
+      "type": "string"
+    },
+    "from_channel_type": {
+      "type": "string",
+      "description": "channel-map from type"
+    },
+    "from-passthrough_channel_type": {
+      "type": "string",
+      "description": "passthrough face on the same side as from"
+    },
+    "to-passthrough_channel_type": {
+      "type": "string",
+      "description": "passthrough face on the same side as to"
+    },
+    "to_channel_type": {
+      "type": "string",
+      "description": "channel-map to type"
+    },
+    "requirement": {
+      "type": "string",
+      "description": "user route() step number for this passthrough-channel mapping"
+    },
+    "satisfaction": {
+      "type": "string",
+      "description": "resolve() route() step number (always >= requirement when both set)"
+    },
+    "is_imaginary": {
+      "type": "string",
+      "description": "TRUE if this mapping was minted because no real passthrough channel was available"
+    },
+    "has_imaginary": {
+      "type": "string",
+      "description": "TRUE if this passthrough device has any imaginary channel mappings"
+    },
+    "manual_map_passthrough_python_equiv": {
+      "type": "string",
+      "description": "passthrough_map.route() that would form this requirement"
+    }
+  },
+  "additionalProperties": true
+}

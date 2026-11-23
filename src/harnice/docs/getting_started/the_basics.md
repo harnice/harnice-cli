@@ -23,15 +23,7 @@ Inside the build instructions file is where you can write your rules on how to b
  - Specify a label to be applied to a harness whose text is derived from the name of the harness's mating device. 
  - If part x is called out as a component of a harness, and part x always requires tool y set to z, add a buildnote with a leader to x that says y-z. 
 
- Here is the default build instructions you get when you try to build a project for the first time. You'd add your logic in here somewhere.
-
- Keep an eye out for how the script references files for the project it's operating on, for other projects, and how it generates outputs all in the same stroke as performing the derivation of the part. 
-
-{% include-markdown "fragments/_harness_default_build_instructions.md" %}
-
-{% include-markdown "fragments/_system_default_build_instructions.md" %}
-
-{% include-markdown "fragments/_device_default_build_instructions.md" %}
+ The first build of a new project writes default build instructions into `build.py`. You add your logic in there. Open one and look at how it references files for the project it is operating on, reads other projects, and generates outputs in the same stroke as deriving the part.
 
 # :octicons-table-16: Instances Files, Signals Lists *(project as-designed)*
 
@@ -50,13 +42,7 @@ Here are the "as-designed" filetypes of each designable project type:
 
 *(the other project types have more than one but I'm not sure how to defend why that's ok at time of writing)*
 
-More information about these:
-
-??? info "Instances Files"
-    {% include-markdown "interacting_with_data/_instances_files.md" %}
-
-??? info "Signals Lists"
-    {% include-markdown "interacting_with_data/_signals_lists.md" %}
+More about these: [Instances](../concepts/project_data.md#instances) and [Signals lists](../concepts/project_data.md#signals-lists).
 
 Here's a more detailed diagram of the Harnice workflow including the information covered so far. 
 
@@ -79,7 +65,7 @@ Harnice bakes revisions into part numbers, allowing you to spend your time worry
 Before you build a project, Harnice requires a “rev folder”. Revision history and statuses of a project are stored in a csv, and Harnice will not build a revision if the "status" column is not blank. That column is where you can record if a revision has been released, superseded, obsoleted, etc.
 
 # Mapping Vocabulary
-{% include-markdown "fragments/_mapping_vocabulary.md" %}
+{% include-markdown "fragments/mapping_vocabulary.md" %}
 
 # The Workflow
 ![img_1](images/the_story_images/the_story-1.png)

@@ -561,7 +561,7 @@ Ask me for the prefix when the documentation does not name one. Description
 voice for a device is ALL CAPS, "DEVICE, ...".
 
 Write `config.yaml` only when that SKU has setup that keeps the same
-hardware. Field types are `docs/fragments/configurations.md`. Leave the file
+hardware. Field types are `docs/concepts/device_configurations.md`. Leave the file
 out when there is no setup. The device build writes the empty default.
 
 Do not write `signals.tsv`, `symbol.svg`, or `body.step` in this phase.

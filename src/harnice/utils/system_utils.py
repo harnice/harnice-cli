@@ -704,6 +704,18 @@ def placed_signals_list_path(refdes):
     return None
 
 
+# Color of a new harness line in the block diagram editor, and of a harness
+# trace when the harness instance has no appearance.
+DEFAULT_HARNESS_COLOR = "#3a6ea5"
+
+# Harness traces are this many times wider (and their lanes this many times
+# farther apart) than the trace overlay style's channel and circuit traces.
+HARNESS_TRACE_WIDTH_SCALE = 3
+
+# Channel traces are this many times wider (lanes this many times farther
+# apart) than circuit traces, which use the trace overlay style as is.
+CHANNEL_TRACE_WIDTH_SCALE = 2
+
 # Sentinel in ``mating_harness_refdes`` for device connectors with no harness wire mate.
 UNMATED_HARNESS_REFDES = "<unmated>"
 
@@ -712,6 +724,120 @@ def _is_real_harness_refdes(h):
     """True when ``h`` is a non-blank harness refdes (not the unmated sentinel)."""
     h = (h or "").strip()
     return bool(h) and h != UNMATED_HARNESS_REFDES
+
+
+def _group_of_connected_harnesses_labels(rows):
+    """
+    Harnesses mated to the two faces of a passthrough belong to one group.
+    Transitive chains (H1—device—H2—device—H3) collapse to one component.
+    Mixers and other multi-connector devices without a passthrough stay split.
+    ``<unmated>`` rows are excluded from grouping.
+    """
+    from harnice.lists import signals_list
+
+    parent = {}
+
+    def _ensure(x):
+        if x not in parent:
+            parent[x] = x
+
+    def _find(x):
+        _ensure(x)
+        if parent[x] != x:
+            parent[x] = _find(parent[x])
+        return parent[x]
+
+    for r in rows:
+        h = (r.get("mating_harness_refdes") or "").strip()
+        if _is_real_harness_refdes(h):
+            _ensure(h)
+
+    harness_by_device_connector = defaultdict(dict)
+    for r in rows:
+        refdes = (r.get("device_refdes") or "").strip()
+        connector_id = (r.get("device_connector") or "").strip()
+        harness = (r.get("mating_harness_refdes") or "").strip()
+        if refdes and connector_id:
+            harness_by_device_connector[refdes][connector_id] = harness
+
+    for refdes, connectors in harness_by_device_connector.items():
+        path = placed_signals_list_path(refdes)
+        if not path:
+            continue
+        for _channel_id, sides in signals_list.passthrough_channels(path).items():
+            hs = sorted(
+                {
+                    connectors.get(connector_id, "")
+                    for connector_id in sides
+                    if _is_real_harness_refdes(connectors.get(connector_id))
+                }
+            )
+            for i in range(1, len(hs)):
+                a, b = hs[0], hs[i]
+                if not a or not b or a == b:
+                    continue
+                ra, rb = _find(a), _find(b)
+                if ra != rb:
+                    parent[rb] = ra
+
+    buckets = defaultdict(set)
+    for x in parent:
+        buckets[_find(x)].add(x)
+    out = {}
+    for members in buckets.values():
+        ordered = sorted(members)
+        lab = "+".join(ordered)
+        for m in ordered:
+            out[m] = lab
+    return out
+
+
+CONNECTOR_LIST_COLUMNS = [
+    "device_refdes",
+    "device_connector",
+    "mating_harness_asserted_connector_name",
+    "mating_harness_refdes",
+    "group_of_connected_harnesses",
+    "mating_bus",
+    "device_connector_mpn",
+    "external_interface_flag",
+]
+
+
+def write_connector_list(rows):
+    """
+    Use this when the harness on some system connectors changed and the system connector list must be written again.
+
+    Fills ``group_of_connected_harnesses`` on every row from its
+    ``mating_harness_refdes``, writes ``fileio.path("system connector list")``,
+    and updates ``system.connector_list``. Unmated rows, and rows mated to a
+    harness with no refdes, are in no group.
+
+    **Args:**
+    - `rows` (list[dict]): One dict per device connector, with the
+      ``CONNECTOR_LIST_COLUMNS`` keys. ``group_of_connected_harnesses`` is
+      ignored and recomputed.
+    """
+    group_by_harness = _group_of_connected_harnesses_labels(rows)
+    out_rows = []
+    for row in rows:
+        harness = (row.get("mating_harness_refdes") or "").strip()
+        out_row = {col: row.get(col) or "" for col in CONNECTOR_LIST_COLUMNS}
+        out_row["group_of_connected_harnesses"] = (
+            group_by_harness.get(harness, harness)
+            if _is_real_harness_refdes(harness)
+            else ""
+        )
+        out_rows.append(out_row)
+
+    system.connector_list = out_rows
+
+    with open(
+        fileio.path("system connector list"), "w", newline="", encoding="utf-8"
+    ) as f:
+        w = csv.DictWriter(f, fieldnames=CONNECTOR_LIST_COLUMNS, delimiter="\t")
+        w.writeheader()
+        w.writerows(out_rows)
 
 
 def make_connector_list():
@@ -736,10 +862,15 @@ def make_connector_list():
     ``mating_harness_asserted_connector_name`` column is the ``data-name`` on the yellow
     ``mating connector`` circle at that same rounded world position (empty when unnamed).
 
-    **Columns:** ``device_refdes``, ``device_connector``,
-    ``mating_harness_asserted_connector_name``, ``mating_harness_refdes``,
-    ``group_of_connected_harnesses``, ``device_connector_mpn``,
-    ``external_interface_flag``.
+    ``system.drawn_harness_colors`` is set to each drawn harness's line color.
+
+    ``mating_bus`` names the bus whose segment ends on that connector (the first
+    segment id of that bus in sorted order), or is blank. A connector that only a
+    bus reaches stays ``<unmated>`` until ``harnesses.add_connector()`` puts a
+    harness on it. ``system.drawn_harness_buses`` is set to every drawn harness
+    refdes with the buses its runs touch.
+
+    **Columns:** ``CONNECTOR_LIST_COLUMNS``.
 
     ``group_of_connected_harnesses`` is the equivalence class of ``mating_harness_refdes``
     values linked through passthroughs: harnesses mated to the two faces of the same
@@ -776,71 +907,6 @@ def make_connector_list():
                 )
 
         return ""
-
-    def group_of_connected_harnesses_labels_from_rows(rows):
-        """
-        Harnesses mated to the two faces of a passthrough belong to one group.
-        Transitive chains (H1—device—H2—device—H3) collapse to one component.
-        Mixers and other multi-connector devices without a passthrough stay split.
-        ``<unmated>`` rows are excluded from grouping.
-        """
-        from harnice.lists import signals_list
-
-        parent = {}
-
-        def _ensure(x):
-            if x not in parent:
-                parent[x] = x
-
-        def _find(x):
-            _ensure(x)
-            if parent[x] != x:
-                parent[x] = _find(parent[x])
-            return parent[x]
-
-        for r in rows:
-            h = (r.get("mating_harness_refdes") or "").strip()
-            if _is_real_harness_refdes(h):
-                _ensure(h)
-
-        harness_by_device_connector = defaultdict(dict)
-        for r in rows:
-            refdes = (r.get("device_refdes") or "").strip()
-            connector_id = (r.get("device_connector") or "").strip()
-            harness = (r.get("mating_harness_refdes") or "").strip()
-            if refdes and connector_id:
-                harness_by_device_connector[refdes][connector_id] = harness
-
-        for refdes, connectors in harness_by_device_connector.items():
-            path = placed_signals_list_path(refdes)
-            if not path:
-                continue
-            for _channel_id, sides in signals_list.passthrough_channels(path).items():
-                hs = sorted(
-                    {
-                        connectors.get(connector_id, "")
-                        for connector_id in sides
-                        if _is_real_harness_refdes(connectors.get(connector_id))
-                    }
-                )
-                for i in range(1, len(hs)):
-                    a, b = hs[0], hs[i]
-                    if not a or not b or a == b:
-                        continue
-                    ra, rb = _find(a), _find(b)
-                    if ra != rb:
-                        parent[rb] = ra
-
-        buckets = defaultdict(set)
-        for x in parent:
-            buckets[_find(x)].add(x)
-        out = {}
-        for members in buckets.values():
-            ordered = sorted(members)
-            lab = "+".join(ordered)
-            for m in ordered:
-                out[m] = lab
-        return out
 
     bd_path = fileio.path("block diagram")
     if not os.path.isfile(bd_path):
@@ -891,7 +957,15 @@ def make_connector_list():
         y2 = float(el.get("y2", 0))
         sw = float(el.get("stroke-width") or 1)
         harness_lines.append(
-            {"id": wid, "x1": x1, "y1": y1, "x2": x2, "y2": y2, "sw": sw}
+            {
+                "id": wid,
+                "x1": x1,
+                "y1": y1,
+                "x2": x2,
+                "y2": y2,
+                "sw": sw,
+                "stroke": (el.get("stroke") or "").strip(),
+            }
         )
 
     # segment id -> cluster key (sorted segment ids in connected component)
@@ -963,6 +1037,75 @@ def make_connector_list():
         ):
             harness_refdes_by_cluster[ckey] = rd
 
+    # Bus segments. Each connected set of bus segments is one bus, named by its
+    # first segment id in sorted order. Harness runs and buses meet at shared
+    # endpoints.
+    bus_lines = []
+    for el in root.iter():
+        cls = (el.get("class") or "").split()
+        if (
+            block_diagram_utils._svg_local_tag(el.tag) != "line"
+            or "wire" not in cls
+            or "harness-bus" not in cls
+            or "harness-wire" in cls
+            or not (el.get("id") or "").strip()
+        ):
+            continue
+        x1 = float(el.get("x1", 0))
+        y1 = float(el.get("y1", 0))
+        x2 = float(el.get("x2", 0))
+        y2 = float(el.get("y2", 0))
+        bus_lines.append(
+            {
+                "id": el.get("id").strip(),
+                "ends": [(x1, y1), (x2, y2)],
+                "keys": {
+                    block_diagram_utils._svg_wire_coord_key(x1, y1),
+                    block_diagram_utils._svg_wire_coord_key(x2, y2),
+                },
+            }
+        )
+    bus_of_seg = {}
+    for b in sorted(bus_lines, key=lambda b: b["id"]):
+        if b["id"] in bus_of_seg:
+            continue
+        bus_of_seg[b["id"]] = b["id"]
+        keys = set(b["keys"])
+        grew = True
+        while grew:
+            grew = False
+            for o in bus_lines:
+                if o["id"] not in bus_of_seg and keys & o["keys"]:
+                    bus_of_seg[o["id"]] = b["id"]
+                    keys |= o["keys"]
+                    grew = True
+    bus_of_key = {}
+    for b in bus_lines:
+        for key in b["keys"]:
+            bus_of_key[key] = bus_of_seg[b["id"]]
+
+    # Every drawn harness refdes, with the buses its runs touch.
+    buses_of_drawn_harness = {
+        rd: set() for rd in harness_refdes_by_cluster.values() if rd
+    }
+    for h in harness_lines:
+        rd = harness_refdes_by_cluster.get(cluster_key_by_seg.get(h["id"], ""), "")
+        if not rd:
+            continue
+        for x, y in ((h["x1"], h["y1"]), (h["x2"], h["y2"])):
+            bus = bus_of_key.get(block_diagram_utils._svg_wire_coord_key(x, y))
+            if bus:
+                buses_of_drawn_harness[rd].add(bus)
+    system.drawn_harness_buses = {
+        rd: sorted(buses) for rd, buses in sorted(buses_of_drawn_harness.items())
+    }
+    # Each drawn harness's line color, from its first segment in id order.
+    system.drawn_harness_colors = {}
+    for h in sorted(harness_lines, key=lambda h: h["id"]):
+        rd = harness_refdes_by_cluster.get(cluster_key_by_seg.get(h["id"], ""), "")
+        if rd and rd not in system.drawn_harness_colors:
+            system.drawn_harness_colors[rd] = h["stroke"] or DEFAULT_HARNESS_COLOR
+
     device_connectors = []
     for el in root.iter():
         if not block_diagram_utils._svg_is_device_harness_connector_circle(el, parent_map):
@@ -991,15 +1134,6 @@ def make_connector_list():
             }
         )
 
-    fieldnames = [
-        "device_refdes",
-        "device_connector",
-        "mating_harness_asserted_connector_name",
-        "mating_harness_refdes",
-        "group_of_connected_harnesses",
-        "device_connector_mpn",
-        "external_interface_flag",
-    ]
     # Rounded world position -> mating_harness_refdes from a mating harness wire endpoint.
     mate_harness_by_pos = {}
 
@@ -1030,6 +1164,22 @@ def make_connector_list():
             existing = mate_harness_by_pos.get(pos_key)
             if existing is None or (not existing and h_ref):
                 mate_harness_by_pos[pos_key] = h_ref
+
+    # Rounded world position -> bus that ends on that device connector.
+    mate_bus_by_pos = {}
+    mate_tol = 6.0
+    for b in bus_lines:
+        for ex, ey in b["ends"]:
+            match = None
+            best_d = float("inf")
+            for c in device_connectors:
+                d = math.hypot(ex - c["wx"], ey - c["wy"])
+                if d <= mate_tol and d < best_d:
+                    best_d = d
+                    match = c
+            if match:
+                pos_key = (round(float(match["wx"])), round(float(match["wy"])))
+                mate_bus_by_pos.setdefault(pos_key, bus_of_seg[b["id"]])
 
     pending_rows = []
     emitted_pos = set()
@@ -1067,42 +1217,13 @@ def make_connector_list():
                     mate_pos_key, ""
                 ),
                 "mating_harness_refdes": h_ref,
+                "mating_bus": mate_bus_by_pos.get(pos_key, ""),
                 "device_connector_mpn": mpn,
                 "external_interface_flag": ext_flag,
             }
         )
 
-    group_by_harness = group_of_connected_harnesses_labels_from_rows(pending_rows)
-    rows = []
-    for pr in pending_rows:
-        h_raw = (pr.get("mating_harness_refdes") or "").strip()
-        if _is_real_harness_refdes(h_raw):
-            group = group_by_harness.get(h_raw, h_raw)
-        else:
-            # Unmated (or blank mated-but-unnamed) rows do not join a group of connected harnesses.
-            group = ""
-        rows.append(
-            {
-                "device_refdes": pr["device_refdes"],
-                "device_connector": pr["device_connector"],
-                "mating_harness_asserted_connector_name": pr.get(
-                    "mating_harness_asserted_connector_name"
-                )
-                or "",
-                "mating_harness_refdes": pr["mating_harness_refdes"],
-                "group_of_connected_harnesses": group,
-                "device_connector_mpn": pr["device_connector_mpn"],
-                "external_interface_flag": pr["external_interface_flag"],
-            }
-        )
-
-    system.connector_list = rows
-
-    out_path = fileio.path("system connector list")
-    with open(out_path, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=fieldnames, delimiter="\t")
-        w.writeheader()
-        w.writerows(rows)
+    write_connector_list(pending_rows)
 
 
 # Block-diagram overlay trace labels: one value in SVG **user units**. ``label_svg`` uses
@@ -1176,7 +1297,12 @@ def apply_overlay_route_filters(graph, instances):
 
 
 def block_diagram_harness_overlay_markup(
-    instances, *, include_multi_ch_junction_overlays=True, style=None
+    instances,
+    *,
+    include_multi_ch_junction_overlays=True,
+    style=None,
+    harnesses_only=False,
+    width_scale=1,
 ):
     """
     Return raw SVG markup for harness routing overlays (paths/labels) from the block diagram
@@ -1225,6 +1351,18 @@ def block_diagram_harness_overlay_markup(
     - ``style`` (dict): Optional overlay style. ``None`` uses
       ``svg_utils.trace_overlay_style``, which a build script writes directly
       or sets with ``svg_utils.regenerate_trace_overlays``.
+    - ``width_scale`` (float): Multiplies the style's trace width and lane
+      spacing. Turns keep the style's radius. Ignored with ``harnesses_only``,
+      which uses ``HARNESS_TRACE_WIDTH_SCALE``.
+    - ``harnesses_only`` (bool): Ignore ``instances`` and draw one trace tree per
+      harness instead, over the connectors the system connector list puts on it.
+      Each harness follows its own runs plus buses, like a multi-ch junction:
+      leaf to T, T to T, or an MST when there is no T, with a dot labelled with
+      the refdes on each T. Traces are named ``harness-{n}:{refdes}`` and use the
+      harness instance's ``appearance``. Each end is labelled with its mating
+      connector name, or ``NONAME``. They draw ``HARNESS_TRACE_WIDTH_SCALE``
+      times wider than channel and circuit traces. Nothing else (junction overlays,
+      passthrough crossings) is drawn.
 
     **Raises:**
     - ``FileNotFoundError``: If the block diagram SVG is missing.
@@ -1519,6 +1657,60 @@ def block_diagram_harness_overlay_markup(
                     instances.append(inst)
         return instances
 
+    def harness_overlay_instances(graph):
+        """Spans of each harness's connecting subtree, one trace per span."""
+        spokes_by_harness = {}
+        for row in fileio.read_tsv("system connector list"):
+            refdes = (row.get("mating_harness_refdes") or "").strip()
+            if not _is_real_harness_refdes(refdes):
+                continue
+            node = f"{row.get('device_refdes')}.{row.get('device_connector')}"
+            if node not in graph.get("nodes", {}):
+                continue
+            spokes_by_harness.setdefault(refdes, []).append(
+                {
+                    "node": node,
+                    "name": (
+                        row.get("mating_harness_asserted_connector_name") or ""
+                    ).strip()
+                    or "NONAME",
+                }
+            )
+        # The ``instances`` argument hides the instances module here.
+        from harnice.lists import instances as instances_file
+
+        appearance_of_harness = {
+            row.get("instance_name"): row.get("appearance")
+            for row in instances_file.read()
+            if row.get("item_type") == "harness"
+        }
+        out = []
+        for refdes in sorted(spokes_by_harness):
+            spokes = spokes_by_harness[refdes]
+            adj = harness_graph_adj(graph_for_harness_names(graph, [refdes]))
+            name_of_node = {spoke["node"]: spoke["name"] for spoke in spokes}
+            harness_appearance = appearance_of_harness.get(refdes) or {
+                "base_color": DEFAULT_HARNESS_COLOR
+            }
+            for idx, (a_node, b_node) in enumerate(
+                multi_ch_junction_node_pairs(spokes, adj)
+            ):
+                out.append(
+                    {
+                        "instance_name": f"harness-{idx}:{refdes}",
+                        "item_type": "harness",
+                        "harness": refdes,
+                        "multi_ch_junction_id": refdes,
+                        "from_node_id": a_node,
+                        "to_node_id": b_node,
+                        "print_name": refdes,
+                        "print_name_at_end_a": name_of_node.get(a_node, ""),
+                        "print_name_at_end_b": name_of_node.get(b_node, ""),
+                        "appearance": harness_appearance,
+                    }
+                )
+        return out
+
     instances = [
         inst
         for inst in (instances or [])
@@ -1534,13 +1726,17 @@ def block_diagram_harness_overlay_markup(
         root, parent_map
     )
 
-    if not any(seg.get("kind") != "bus" for seg in graph["segments"].values()):
+    # A system built only from buses has no harness wires, but still has segments.
+    if not graph["segments"]:
         raise ValueError(
             "No harness wire segments found in the block diagram (class wire harness-wire with id)."
         )
 
     mcj_circuits = []
     overlay_instances = []
+    if harnesses_only:
+        instances = []
+        overlay_instances = harness_overlay_instances(graph)
     for inst in instances:
         if (inst.get("multi_ch_junction_id") or "").strip() and (
             inst.get("item_type") or ""
@@ -1548,7 +1744,7 @@ def block_diagram_harness_overlay_markup(
             mcj_circuits.append(inst)
         else:
             overlay_instances.append(inst)
-    if include_multi_ch_junction_overlays:
+    if include_multi_ch_junction_overlays and not harnesses_only:
         overlay_instances.extend(multi_ch_junction_overlay_instances(graph))
     if mcj_circuits:
         overlay_instances.extend(
@@ -1571,6 +1767,21 @@ def block_diagram_harness_overlay_markup(
 
     _stroke_in = float(draw_style["stroke_width"])
     _spacing = float(draw_style["segment_spacing"])
+    _label_font = float(draw_style["label_font_size"])
+    if harnesses_only:
+        width_scale = HARNESS_TRACE_WIDTH_SCALE
+    # Wider traces (harnesses, channels) turn as tightly as circuit traces.
+    _min_turn = svg_utils._TRACE_MIN_TURN_RADIUS_SPACINGS * _spacing
+    # Lane spacing grows with the trace width so neighbouring lanes never overlap.
+    _stroke_in *= width_scale
+    _spacing *= width_scale
+    if harnesses_only:
+        # Label boxes as tall as a junction dot is wide (two trace widths),
+        # unless the style sets a size. A label box is its font size plus a
+        # 0.32x margin above and below.
+        _label_font = draw_style.get("harness_label_font_size") or (
+            2 * _stroke_in * 96 / 1.64
+        )
     endpoint_contacts = {}
     markup = svg_utils.draw_segments_across_paths(
         input_instances=overlay_instances,
@@ -1578,9 +1789,10 @@ def block_diagram_harness_overlay_markup(
         stroke_width=_stroke_in,
         segment_spacing=_spacing,
         min_label_segment_length=min_lab,
-        label_font_size=float(draw_style["label_font_size"]),
+        label_font_size=_label_font,
         trace_group_opacity=1,
         endpoint_contacts=endpoint_contacts,
+        min_turn_radius=_min_turn,
     )
     from harnice.lists import signals_list
 
@@ -1721,7 +1933,7 @@ def block_diagram_harness_overlay_markup(
 
 
 def apply_block_diagram_trace_overlays(svg_text, style=None):
-    """Replace channel and circuit traces in a block-diagram SVG string."""
+    """Replace channel, circuit and harness traces in a block-diagram SVG string."""
     instance_rows = instances.read()
     channel_instances = []
     circuit_instances = []
@@ -1734,14 +1946,18 @@ def apply_block_diagram_trace_overlays(svg_text, style=None):
         channel_instances,
         include_multi_ch_junction_overlays=True,
         style=style,
+        width_scale=CHANNEL_TRACE_WIDTH_SCALE,
     )
     circuit_overlay = block_diagram_harness_overlay_markup(
         circuit_instances,
         include_multi_ch_junction_overlays=False,
         style=style,
     )
+    harness_overlay = block_diagram_harness_overlay_markup(
+        [], style=style, harnesses_only=True
+    )
     return block_diagram_utils.replace_block_diagram_applied_traces(
-        svg_text, channel_overlay, circuit_overlay
+        svg_text, channel_overlay, circuit_overlay, harness_overlay
     )
 
 
@@ -2106,6 +2322,47 @@ def verify_harness_conductors_against_circuits_list(harness_refdes, post_harness
         raise HarnessDesignError(harness_refdes, problems)
 
 
+def import_bom_harness(row, update_instances_file=True):
+    """
+    Use this when one harness BOM row should be pulled into ``instance_data`` and the instances file.
+
+    A harness is only pulled when ``design_exists`` is ``TRUE``. Only its
+    ``instances.json`` is copied, and the old copy is replaced. Otherwise it is
+    added to the instances file from the BOM row alone, and any
+    ``instance_data/harness/{refdes}`` left from an earlier build is removed, so
+    it is not checked against the circuits list.
+
+    **Args:**
+    - `row` (dict): A system BOM row with ``harness`` set to ``TRUE``.
+    - `update_instances_file` (bool): Also add the harness to the instances file.
+    """
+    refdes = row.get("device_refdes")
+    destination_directory = os.path.join(
+        fileio.dirpath("instance_data"), "harness", refdes
+    )
+    fields = {
+        "mfg": row.get("MFG"),
+        "mpn": row.get("MPN"),
+        "item_type": "harness",
+        "lib_repo": row.get("lib_repo"),
+        "lib_subpath": row.get("lib_subpath"),
+        "lib_rev_used_here": row.get("rev"),
+    }
+    if (row.get("design_exists") or "").strip().upper() != "TRUE":
+        if os.path.isdir(destination_directory):
+            shutil.rmtree(destination_directory)
+        if update_instances_file:
+            instances.new_instance(refdes, fields)
+        return
+    library_utils.pull(
+        {"instance_name": refdes, **fields, "device_configuration": ""},
+        update_instances_file=update_instances_file,
+        destination_directory=destination_directory,
+        include_filenames=("instances.json",),
+        replace_destination=True,
+    )
+
+
 def _import_bom_devices(update_instances_file=True):
     """
     Pull every BOM device, subsystem, or harness into ``instance_data`` and optionally the instances file.
@@ -2168,27 +2425,12 @@ def _import_bom_devices(update_instances_file=True):
 
     for row in bom_rows:
         item_type = bom_item_type(row)
-        is_harness = item_type == "harness"
+        if item_type == "harness":
+            import_bom_harness(row, update_instances_file=update_instances_file)
+            continue
         destination_directory = os.path.join(
             instance_data_root, item_type, row.get("device_refdes")
         )
-
-        if is_harness and (row.get("design_exists") or "").strip().upper() != "TRUE":
-            if os.path.isdir(destination_directory):
-                shutil.rmtree(destination_directory)
-            if update_instances_file:
-                instances.new_instance(
-                    row.get("device_refdes"),
-                    {
-                        "mfg": row.get("MFG"),
-                        "mpn": row.get("MPN"),
-                        "item_type": item_type,
-                        "lib_repo": row.get("lib_repo"),
-                        "lib_subpath": row.get("lib_subpath"),
-                        "lib_rev_used_here": row.get("rev"),
-                    },
-                )
-            continue
 
         # The BOM holds the configuration answers as JSON text. The instances
         # file stores them as an object.
@@ -2216,8 +2458,6 @@ def _import_bom_devices(update_instances_file=True):
             },
             update_instances_file=update_instances_file,
             destination_directory=destination_directory,
-            include_filenames=("instances.json",) if is_harness else None,
-            replace_destination=is_harness,
         )
 
     # Build each BOM device, then evaluate its symbol text in that build's namespace.

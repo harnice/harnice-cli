@@ -1,6 +1,40 @@
 import os
 
 # ===========================================================================
+#                HARNESSES DEFINED ON BUSES
+# ===========================================================================
+# Nominally, draw harnesses in the block diagram as the specific bundles you may
+# need, using buses to bundle groups of harnesses into a similar route. However,
+# sometimes it is useful to define harnesses themselves with build rules. Route
+# buses to your connectors in the block diagram, and add the device mating connectors
+# to specific harnesses via code.
+#
+# Block-diagram-drawn harnesses have their definitions saved in the SVG block diagram.
+# Build-instructions-defined harnesses have their definitions saved here. Declare
+# them with harnesses.define(). mpn, rev, lib_repo, lib_subpath and design_exists are
+# optional; without mpn the build warns and the harness is not on the BOM.
+# harnesses.define(
+#     "H10",
+#     mpn="HRN-0042",
+#     rev="1",
+#     lib_repo="https://github.com/your-org/your-library",
+#     lib_subpath="harnesses",
+#     design_exists=True,
+# )
+#
+# End the harness at device connectors on one bus. A drawn harness can also be
+# extended onto a bus its run touches.
+# harnesses.add_connector([("MIC1", "J1"), ("PRE1", "J3")], "H10")
+#
+# Every harness has an instance (item_type "harness"). Its appearance colors its
+# trace in the Analyze harnesses view: a drawn harness starts with its line
+# color, a harness defined here with #3a6ea5. To change one:
+# instances.modify("H10", {"appearance": {"base_color": "#E24B4A"}})
+
+# stop the build if a device connector on a bus has no harness
+harnesses.verify()
+
+# ===========================================================================
 #                CHANNEL AND PASSTHROUGH MAPPING
 # ===========================================================================
 print("Mapping channels between devices...")
@@ -327,7 +361,10 @@ if generate_outputs:
     # to modify that macro's trace layout appearance.
     svg_utils.regenerate_trace_overlays(
         style={
-            "label_font_size": 0.5,
+            # 4 pt labels on a sheet at scale=1 (96 units per inch, so 4 pt =
+            # 4 / 0.75). Channel, circuit and harness traces all use this size.
+            "label_font_size": 4 / 0.75,
+            "harness_label_font_size": 4 / 0.75,
             "segment_spacing": 1.5,
             "stroke_width": 0.5 / 96,
             "min_label_segment_length": None,
@@ -340,7 +377,9 @@ if generate_outputs:
 
     # Block diagram sheet. Writes {artifact_id}-master.svg for the PDF generator.
     # scale is the drawing scale. Each show_* flag is one of the old sheet
-    # checkboxes: True draws that layer, False hides it.
+    # checkboxes: True draws that layer, False hides it. show_harness_traces
+    # draws one trace per harness, as in the Analyze harnesses view; for a
+    # harness sheet, set it True and the channel and circuit traces False.
     build_utils.run_macro(
         "block-diagram-svg-exporter",
         "macros/system_artifacts",
@@ -356,6 +395,7 @@ if generate_outputs:
         show_harness_labels=True,
         show_channel_traces=True,
         show_circuit_traces=True,
+        show_harness_traces=False,
     )
 
     # Bill of materials. Each BOM line gets a total row. An instance listed

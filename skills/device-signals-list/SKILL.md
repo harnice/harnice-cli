@@ -150,7 +150,7 @@ is the id in `config.yaml`. Harnice fills the dict from that file's
 defaults, or from the placed instance's answers when a system rebuilds the
 device. A json, yaml, or toml field is already parsed. A list field is a
 list of strings. Do not open `lists/bom.tsv` from this script. The page is
-`docs/interacting_with_data/_reading_device_configurations.md`, section
+`docs/concepts/reading_device_configurations.md`, section
 "From the device's build instructions". Assume one
 signals list unless I say
 otherwise. If a use might add, remove, or retype a signal while the hardware

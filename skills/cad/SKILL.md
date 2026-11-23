@@ -28,14 +28,17 @@ documentation folder.
 
     harnice --docs
 
-That prints the folder. `cad.md` is in its `interacting_with_data` folder. If `harnice` is
+That prints the folder. `cad.md` is in its `concepts` folder. If `harnice` is
 not on PATH:
 
     python3 /path/to/harnice-cli/src/harnice/__main__.py --docs
 
 A clone of https://github.com/harnice/harnice-cli keeps the same folder at
-`src/harnice/docs/`, so the page is `src/harnice/docs/interacting_with_data/cad.md`. The same pages are at https://harnice.io/ when you
-can reach the internet. The CAD page is `interacting_with_data/cad.md`.
+`src/harnice/docs/`, so the page is `src/harnice/docs/concepts/cad.md`. The same pages are at https://harnice.io/ when you
+can reach the internet. The CAD page is `concepts/cad.md`. The arguments of the `cad` and
+`physical_body` calls are in `schema/api/cad.json` and
+`schema/api/physical_body.json` (`harnice --schema` prints the schema
+folder; a clone keeps it at `src/harnice/schema/`).
 
 Read `cad.md` before you sketch, before you choose a plane, and before you
 edit `physical.json`. Do not invent a function, a plane normal, or a node

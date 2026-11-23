@@ -1,0 +1,29 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/cli.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: cli",
+  "description": "Public functions of harnice.cli. A build.py calls them as cli.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "cli",
+  "python_module": "harnice.cli",
+  "topics": [
+    "Output"
+  ],
+  "functions": [
+    {
+      "id": "cli.warn",
+      "summary": "Use this when a build should tell the user about a problem and continue. Raising an exception stops the build.",
+      "description": "Print ``Warning: {message}`` to stdout in yellow.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "description": "Warning text (the ``Warning:`` prefix is added)."
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  ]
+}

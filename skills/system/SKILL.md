@@ -200,16 +200,24 @@ other people and machines build with the same rules.
 
 ## Call these pages only
 
-- `instances` — `docs/interacting_with_data/_instances_files.md`
-- `channel_map` — `docs/interacting_with_data/_channel_maps.md`
-- `passthrough_map` — `docs/interacting_with_data/_passthrough_maps.md`
-- `circuits_list` — `docs/interacting_with_data/_circuits_lists.md`
-- `rev_history` — `docs/interacting_with_data/_revision_history_lists.md`
-- `build_utils` — `docs/commands/_build_utils.md`
-- `system_utils` — `docs/commands/_system_utils.md`
-- `fileio`, `state`, and `cli` — `docs/commands/_manipulating_files.md`
-- `chtype` — `docs/project_types/_channel_type.md`. A channel type is electrical information only. It must not specify a connector type. The connector is on the device signals list.
-- Shipped macros `subsystem_symbol`, `bom_table_bottom_up`, and `pdf_generator` — `docs/project_types/_macro.md`
+Each page is a schema file that lists the module's public functions with
+their parameters, types, defaults, return value, and errors. Read it
+before you call. Do not call a function that is not in it. The files
+are in the installed package (`harnice --schema` prints the folder) or,
+in a clone of https://github.com/harnice/harnice-cli, at
+`src/harnice/schema/`. Through the Harnice MCP server, read them with
+`get_schema`, for example `get_schema("api/instances.json")`.
+
+- `instances` — `schema/api/instances.json`
+- `channel_map` — `schema/api/channel_map.json`. How mapping works: `docs/concepts/systems.md`.
+- `passthrough_map` — `schema/api/passthrough_map.json`
+- `circuits_list` — `schema/api/circuits_list.json`
+- `rev_history` — `schema/api/rev_history.json`
+- `build_utils` — `schema/api/build_utils.json`
+- `system_utils` — `schema/api/system_utils.json`
+- `fileio`, `state`, and `cli` — `schema/api/fileio.json`, `schema/api/state.json`, `schema/api/cli.json`
+- `chtype` — `schema/api/chtype.json` and `docs/concepts/channel_types.md`. A channel type is electrical information only. It must not specify a connector type. The connector is on the device signals list.
+- Shipped macros `subsystem_symbol`, `bom_table_bottom_up`, and `pdf_generator` — `docs/concepts/macros.md`
 
 Do not call bundle networks, cables, build notes, part libraries, or
 post-harness instances. Those are the harness script.
@@ -256,7 +264,7 @@ runs. One row per channel endpoint. Do not call `channel_map.new()` again.
      for other instances are ignored.
    - The total row sums a column only when every value on that BOM
      line is a number. Recipes, with examples: "Disclosure recipes" in
-     `docs/project_types/_macro.md`.
+     `docs/concepts/macros.md`.
 10. `connector_chooser` and `m85049_chooser` at the end of the file, as
    module-level functions. A harness calls them by those names. Write
    the mating part here, or forward to the company file. See
@@ -283,7 +291,7 @@ Build and paste the error text back. Do not invent an exit code.
 
 ## Reading a placed device's configuration
 
-This script does not receive a `configuration` dict. Harnice has already rebuilt each placed device. Read a placed device's answers for any reason, including a setup note the build would otherwise ignore. Choosing a `channel_map.map` is one example. Read the BOM row. The page is `docs/interacting_with_data/_reading_device_configurations.md`, section "From the system build instructions".
+This script does not receive a `configuration` dict. Harnice has already rebuilt each placed device. Read a placed device's answers for any reason, including a setup note the build would otherwise ignore. Choosing a `channel_map.map` is one example. Read the BOM row. The page is `docs/concepts/reading_device_configurations.md`, section "From the system build instructions".
 
     import json
     text = ""

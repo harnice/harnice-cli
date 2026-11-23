@@ -1,0 +1,60 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/flattened_network.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: flattened_network",
+  "description": "Public functions of harnice.lists.flattened_network. A build.py calls them as flattened_network.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "flattened_network",
+  "python_module": "harnice.lists.flattened_network",
+  "topics": [
+    "Flattened Network"
+  ],
+  "functions": [
+    {
+      "id": "flattened_network.derive",
+      "summary": "Use this when a harness build needs networks/flat.csv, and the node and segment instances, updated from the chosen network. Skip it when the project does not need the flat drawing.",
+      "description": "Build the flattened-network CSV from a chosen network, and update the node and segment instances to match.\n\nThe network decides which rows exist and sets ``segment_id``,\n``node_at_end_a``, ``node_at_end_b``, and ``length``. ``length`` is the\n3D curve length. The 3D page stores each ``spline_control_points`` triple\nas an offset from end A, and ``spline_length`` measures the curve the 3D\npage draws from those offsets.\n\n``length_tolerance``, ``angle``, ``angle_constraint``, and\n``subdivisions`` already saved for a ``segment_id`` are kept. ``angle``\nis the heading from end A to the first bend. Each subdivision is a\npercent of length where the next heading starts. When the 3D ends come\nback swapped versus the saved row, those spans are reversed so the\ndrawing stays. A first heading in ``[90, 270)`` swaps the CSV ends and\nadds 180° to each heading, so A is left of B, or above B when the\nsegment is vertical.\n\nOn the instances file, each node receives ``2d_translate`` ``{x, y}``,\nparent ``origin`` / ``origin``, ``absolute_rotation``, and\n``3d_translate`` from the network node. A node id with no instance is\ncreated as ``item_type`` ``\"node\"``. Each segment is created or updated\nas ``item_type`` ``\"segment\"``, parented to end A on ``\"origin\"``, with\n``length`` rounded to 2 digits.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "object",
+            "description": "Network dict with ``\"segments\"`` and ``\"nodes\"``, such as a chosen network."
+          }
+        },
+        "required": [
+          "network"
+        ]
+      },
+      "returns": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "The flattened rows that were written."
+      }
+    },
+    {
+      "id": "flattened_network.map_instance_to_segments",
+      "summary": "Use this when cable routing needs one instance split into a segment instance for each segment between its ends. A harness script calls cable_utils.map_cables_and_conductors_to_segments instead.",
+      "description": "Maps a segment-based instance across multiple segments using pathfinding.\n\nTakes an instance that spans between two nodes and creates segment-specific\ninstances for each segment in the path between those nodes. Uses breadth-first\nsearch to find the path through the segment graph, then creates one\n``{item_type}-segment`` instance per segment carrying the direction it is\ntraversed in and its order along the path.\n\n**Note:** Cavity endpoints are resolved to the ``node`` in the same connector\ngroup. If ``node_at_end_a`` / ``node_at_end_b`` are already ``item_type==\"node\"``\ninstances, they are used directly. When both ends resolve to the same node,\nthe instance is a loopback: it is mapped out and back on one segment, the\nshortest one leaving that connector toward a free (non-connector) node, and\nthat hop's ``length`` is twice the segment length. This is the same\nturnaround the trace drawing uses.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance": {
+            "type": "object",
+            "description": "Instance dictionary with `location_type=\"segment\"` that has `node_at_end_a` and `node_at_end_b` defined."
+          }
+        },
+        "required": [
+          "instance"
+        ]
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the instance is not segment-based, if endpoints are missing, if endpoints are not nodes, or if no path is found between the nodes."
+        }
+      ]
+    }
+  ]
+}

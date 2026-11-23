@@ -1,0 +1,580 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/bundle_network_utils.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: bundle_network_utils",
+  "description": "Public functions of harnice.utils.bundle_network_utils. A build.py calls them as bundle_network_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "bundle_network_utils",
+  "python_module": "harnice.utils.bundle_network_utils",
+  "topics": [
+    "Bundle Network Utils"
+  ],
+  "functions": [
+    {
+      "id": "bundle_network_utils.compose_csys",
+      "summary": "Use this when a harness build needs one pose made by stacking child coordinate systems.",
+      "description": "Compose child CSYS dicts left to right.\n\nEach next CSYS is expressed in the previous CSYS's frame. Returns\n``{x, y, z, alpha, beta, gamma}`` in the first CSYS's parent frame.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "id": "bundle_network_utils.invert_csys",
+      "summary": "Use this when a harness build needs the opposite of a child coordinate system.",
+      "description": "Return the opposite of a child CSYS.\n\nThe result takes the child frame back to its parent origin: if ``csys``\nis a connector mate relative to the part origin, ``invert_csys(csys)``\nis the shift that puts that mate on the origin.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "csys": {
+            "description": "Child CSYS dict ``{x, y, z, alpha, beta, gamma}``, expressed in its parent frame. The result is the opposite shift, the one that brings that child frame back to the parent origin."
+          }
+        },
+        "required": [
+          "csys"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.difference_between_csys",
+      "summary": "Use this when a harness build needs the move from one coordinate system to another before passing it to move_node.",
+      "description": "Direction that takes ``to_csys`` onto ``from_csys``.\n\nPass the result to ``move_node`` as the move direction. Typical use:\nkeep a connector mating face on the original available-network point\nwith ``from_csys=\"origin\"`` and ``to_csys=\"3d-mate\"``.\n\n## Args\n\n- **instance** — Instance dict, ``instance_name``, or ``connector_group``.\n  Named children may live on different items in the same group; the\n  parent CSYS stack is composed (backshell ``3d-connector``, each\n  instance ``3d_translate``, then connector ``3d-mate``).\n- **from_csys** — Child name or ``\"origin\"``. This is where ``to_csys``\n  should land.\n- **to_csys** — Child name or ``\"origin\"``. The CSYS that moves.\n\n## Returns\n\nA CSYS dict ``{x, y, z, alpha, beta, gamma}`` in the node frame.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance": {},
+          "from_csys": {},
+          "to_csys": {}
+        },
+        "required": [
+          "instance",
+          "from_csys",
+          "to_csys"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.calculate_location_3d",
+      "summary": "Use this when a harness build needs an instance's world pose from the chain of parent coordinate systems.",
+      "description": "Calculates the 3D world pose of an instance from the CSYS chain.\n\nSame walk and order as ``flattened_network.calculate_location``: origin of\nthe master file is ``(0, 0, 0)``, then each parent CSYS along the chain.\nAt every link:\n\n1. Parent output CSYS offset is applied in the current (parent) frame.\n2. Parent output CSYS rotation is composed on.\n3. Instance ``3d_translate`` ``{x, y, z, alpha, beta, gamma}`` is applied\n   in that same frame, then its rotation is composed on. When\n   ``3d_translate`` is blank, ``2d_translate`` ``{x, y, rotate}`` is used\n   (``rotate`` about Z, like 2D).\n\nAngles are ZYX Euler degrees matching the console node triad\n(``α`` about X, ``β`` about Y, ``γ`` about Z;\n``R = Rx(alpha) · Ry(beta) · Rz(gamma)``). Each link's rotation is\ncomposed onto the next so a child inherits every ancestor heading.\nA 2D ``csys_children`` ``rotation`` is about drawing Z, so it becomes\n``gamma``. ``absolute_rotation`` is the 2D formboard heading and is\nnot applied here.\n\nArgs:\n    lookup_instance (dict): The instance dictionary to calculate coordinates for.\n    instances (list): List of all instance dictionaries needed to resolve the parent chain.\n\nReturns:\n    tuple: ``(x, y, z, alpha, beta, gamma)`` in the same units as ``3d_translate``\n        (inches) and degrees.\n\nRaises:\n    ValueError: If parent coordinate system information is missing or invalid, or\n        if parent instances cannot be found in the instances file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "lookup_instance": {},
+          "instances": {}
+        },
+        "required": [
+          "lookup_instance",
+          "instances"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.move_node",
+      "summary": "Use this when a harness build needs one node of the chosen network moved, along with the segment ends that sit on it.",
+      "description": "Moves one node in a network.\n\n## Args\n\n- **input_network** — Network dict with ``\"segments\"`` and ``\"nodes\"``.\n- **node_id** — Which node in the network to move.\n- **direction** — Which way to move it: a CSYS dict in the node's\n  current frame, usually from ``difference_between_csys``. Segment\n  endpoints that sit on the old location follow the node. Optional.\n  Omit this when you pass ``new_location``.\n- **new_location** — Absolute world position ``[x, y, z]``. Use this\n  instead of ``direction`` when you already know the destination.\n  Segment endpoints on the old location follow the node. Optional.\n- **new_rotation** — Absolute ``[alpha, beta, gamma]`` in degrees,\n  applied together with ``new_location``. Ignored when ``direction``\n  or ``output_csys`` is set. Optional.\n- **output_csys** — Alias for ``direction``: a CSYS dict in the node's\n  current frame. Optional.\n\n## Returns\n\nA deep copy of ``input_network`` with the node and its incident\nsegment geometry updated.\n\n## Errors\n\n- **ValueError** if the node is missing, or if no direction or\n  ``new_location`` is given.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "node_id": {},
+          "direction": {
+            "default": null
+          },
+          "new_location": {
+            "default": null
+          },
+          "new_rotation": {
+            "default": null
+          },
+          "output_csys": {
+            "default": null
+          }
+        },
+        "required": [
+          "input_network",
+          "node_id"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.adjacent_nodes",
+      "summary": "Use this when a harness build needs the nodes one segment away from a given node.",
+      "description": "Traverses the network from a given node and returns a list of dicts representing nodes that are one segment of connection away.\n\nThe dict should contain node_id, delta_x, delta_y, and delta_z.\n\nDeltas are calculated by finding the relative position of each node with respect to the from_node coordinate system.\n\n## Args\n\n- **input_network** — Network dict to traverse. Segments connect nodes that share an endpoint location.\n- **from_node** — Node dict to start from. It needs ``location``. Include ``alpha``, ``beta``, and ``gamma`` when deltas should be in that node's frame; if any angle is missing, deltas are in global coordinates.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "from_node": {}
+        },
+        "required": [
+          "input_network",
+          "from_node"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.path_angle",
+      "summary": "Use this when a harness build needs the angle of one hop away from a node, in that node's frame.",
+      "description": "Angle of a hop in a node's frame, in degrees ``[0, 360)``.\n\n``θ`` is the right-hand angle from ``zero`` to the hop, about ``axis``.\nDefaults match a clock about +X from +Y: ``atan2(z, y)``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {
+            "type": "object",
+            "description": "Network with ``\"segments\"`` and ``\"nodes\"``."
+          },
+          "node_id": {
+            "type": "string",
+            "description": "Node whose frame is used."
+          },
+          "toward": {
+            "type": "string",
+            "description": "``\"incident\"`` for the unique neighbor, or a node id.",
+            "default": "incident"
+          },
+          "axis": {
+            "type": "string",
+            "description": "``\"x\"``, ``\"y\"``, or ``\"z\"``.",
+            "default": "x"
+          },
+          "zero": {
+            "type": "string",
+            "description": "Axis that is θ = 0.",
+            "default": "y"
+          },
+          "if_along_axis": {
+            "description": "If the hop is along ``axis``, return this instead of raising (use ``0`` for a straight exit).",
+            "default": null
+          }
+        },
+        "required": [
+          "input_network",
+          "node_id"
+        ]
+      },
+      "returns": {
+        "type": "number",
+        "description": "Angle in degrees."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the hop cannot be resolved, or is along ``axis`` when ``if_along_axis`` is omitted."
+        }
+      ]
+    },
+    {
+      "id": "bundle_network_utils.output_csys",
+      "summary": "Use this when a harness build needs a named output coordinate system on one instance, without walking its parents.",
+      "description": "Named output CSYS on one instance (no parent-chain walk).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance": {
+            "description": "Instance dict, instance name, or connector group."
+          },
+          "csys_name": {
+            "type": "string",
+            "description": "Child name (``\"3d-mate\"``, ``\"connector\"``, …)."
+          }
+        },
+        "required": [
+          "instance",
+          "csys_name"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "``{x, y, z, alpha, beta, gamma}``."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the instance or CSYS is missing."
+        }
+      ]
+    },
+    {
+      "id": "bundle_network_utils.output_offset",
+      "summary": "Use this when a harness build needs the node move taken from one output coordinate system, such as a connector's 3d-mate.",
+      "description": "Node move taken from one instance output CSYS.\n\n``invert(output)``, then optionally ``rotate_csys`` about ``about``.\nPass the result to ``move_node``. This is any part's \"how far is the\norigin from this feature,\" not a connector-only helper.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance": {
+            "description": "Instance dict, instance name, or connector group."
+          },
+          "csys_name": {
+            "type": "string",
+            "description": "Child name on that instance."
+          },
+          "about": {
+            "type": "string",
+            "description": "``\"x\"``, ``\"y\"``, or ``\"z\"`` to spin the offset.",
+            "default": null
+          },
+          "angle": {
+            "type": "number",
+            "description": "Degrees about ``about``. Ignored if ``about`` is blank.",
+            "default": 0
+          }
+        },
+        "required": [
+          "instance",
+          "csys_name"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "CSYS in the current node frame."
+      }
+    },
+    {
+      "id": "bundle_network_utils.rotate_csys",
+      "summary": "Use this when a harness build needs a child coordinate system rotated about one parent axis.",
+      "description": "Rotate a child CSYS about a parent axis.\n\n``R = R_about(angle) · csys`` in the parent frame.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "csys": {
+            "type": "object",
+            "description": "``{x, y, z, alpha, beta, gamma}`` or a library child."
+          },
+          "angle": {
+            "type": "number",
+            "description": "Rotation in degrees, applied in the parent frame before the CSYS's own rotation."
+          },
+          "about": {
+            "type": "string",
+            "description": "``\"x\"``, ``\"y\"``, or ``\"z\"``.",
+            "default": "x"
+          }
+        },
+        "required": [
+          "csys",
+          "angle"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "The rotated CSYS."
+      }
+    },
+    {
+      "id": "bundle_network_utils.spin",
+      "summary": "Use this when a harness build needs one rotation component written on an instance, such as un-clocking a connector after clocking its backshell.",
+      "description": "Write one Euler component of ``3d_translate`` on an instance.\n\nUse the opposite of a ``path_angle`` when a child should not inherit a\nparent spin (un-clock a connector after a clocked backshell move).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "instance_name": {
+            "type": "string",
+            "description": "Instance to rotate in its parent CSYS."
+          },
+          "angle": {
+            "type": "number",
+            "description": "Rotation in degrees about the axis given by ``about``."
+          },
+          "about": {
+            "type": "string",
+            "description": "``\"x\"`` → ``alpha``, ``\"y\"`` → ``beta``, ``\"z\"`` → ``gamma``.",
+            "default": "x"
+          }
+        },
+        "required": [
+          "instance_name",
+          "angle"
+        ]
+      },
+      "returns": {
+        "type": "number",
+        "description": "The angle written, normalized to ``[0, 360)``."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the name is blank, the instance is missing, or the angle is not a finite number."
+        }
+      ]
+    },
+    {
+      "id": "bundle_network_utils.clock_backshell",
+      "summary": "Use this when a harness build needs a backshell clocked on its connector group toward another node.",
+      "description": "Clock a backshell on ``connector_group`` and un-clock its connector.\n\n1. ``θ = path_angle`` from the group node toward ``towards_node``.\n2. ``move_node`` by the connector ``3d-mate`` output offset.\n3. ``move_node`` by the backshell ``connector`` output offset, spun about X\n   by θ (snapped if ``round_to_nearest_angle`` is set).\n4. ``spin`` the connector by ``-θ`` so the mate keeps its orientation.\n5. Apply a ``build_note`` on the connector. Connector up is +Y, so the\n   shop clock starts at +Y, not +X: clockwise from the mating face is\n   ``90° - θ``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "object",
+            "description": "Chosen network, still at available poses."
+          },
+          "connector_group": {
+            "type": "string",
+            "description": "Group that owns the node, connector, and backshell."
+          },
+          "towards_node": {
+            "type": "string",
+            "description": "Neighbor to aim at, or ``\"incident\"`` for the unique hop. Defaults to ``\"incident\"``.",
+            "default": "incident"
+          },
+          "round_to_nearest_angle": {
+            "type": "number",
+            "description": "If set, snap θ to this many degrees (detents). Omit or ``None`` to keep the raw angle.",
+            "default": null
+          }
+        },
+        "required": [
+          "network",
+          "connector_group"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "Updated network."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the group, connector, backshell, or hop cannot be found."
+        }
+      ]
+    },
+    {
+      "id": "bundle_network_utils.rename_node",
+      "summary": "Use this when a harness build needs a node's id changed in the chosen network.",
+      "description": "Finds a node and changes its id.\n\nIf existing ID is used, that's self-explanatory.\n\nIf coordinates are given in form {x, y, z, radius} and not 1 node is in the sphere, raise an error.\n\n## Args\n\n- **input_network** — Network dict. A copy is returned; the input is not modified.\n- **new_id** — ``node_id`` to assign to the found node.\n- **existing_id** — Current ``node_id`` to rename. Use this or ``coordinates``. Optional.\n- **coordinates** — ``[x, y, z, radius]``. Renames the single node inside that sphere. Raises unless the sphere contains exactly one node. Optional. Pass ``existing_id`` or ``coordinates``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "new_id": {},
+          "existing_id": {
+            "default": null
+          },
+          "coordinates": {
+            "default": []
+          }
+        },
+        "required": [
+          "input_network",
+          "new_id"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.delete_node",
+      "summary": "Use this when a harness build needs a node removed from a network, such as before adding a fresh copy of it.",
+      "description": "Removes every node with that ``node_id``. Segments are not changed, so a\nsegment end that sat on the node keeps its location.\n\n## Args\n\n- **input_network** — Network dict. A copy is returned; the input is not modified.\n- **node_id** — ``node_id`` to remove. A missing node is not an error.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "node_id": {}
+        },
+        "required": [
+          "input_network",
+          "node_id"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.delete_segment",
+      "summary": "Use this when a harness build needs a segment removed from a network, such as before adding a fresh copy of it.",
+      "description": "Removes every segment with that ``segment_id``. Nodes are not changed.\n\n## Args\n\n- **input_network** — Network dict. A copy is returned; the input is not modified.\n- **segment_id** — ``segment_id`` to remove. A missing segment is not an error.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "segment_id": {}
+        },
+        "required": [
+          "input_network",
+          "segment_id"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.adopt_device_nodes",
+      "summary": "Use this when a harness build's available network has a node at each device node its harness connectors plug into, such as the nodes a system build writes from its physical model.",
+      "description": "Turns the network node that mates with each device node into the node of the harness connector that plugs into it.\n\nIn the physical model, a device has nodes. A system build writes one\navailable-network node at each placed device node, named\n``<device_refdes>.<node_id>``. For each ``harness_connector``\ninstance, the node named\n``<device_side_refdes>.<device_side_connector_id>`` is renamed to\n``<connector_group>.node``. A node at a point shared by several device\nnodes (``{A.J1+B.J2}``) is matched by any of them. Location and\nsegments stay where they are.\n\nA device node's +X points out of the device face. A harness connector's\n+X points from its cable side toward its mating face, into the device.\nWith ``flip``, the node is turned 180° about its Z axis so a later\n``move_node`` by ``output_offset(connector, \"3d-mate\")`` moves the node\naway from the device, not into it.\n\n## Args\n\n- **input_network** — Network dict. A copy is returned; the input is not modified.\n- **flip** — Turn each adopted node 180° about its own Z axis. Optional; defaults to ``True``.\n- **instances** — Instance rows to read. Optional; defaults to ``instances.read()``.\n- **replace_existing** — What to do when ``<connector_group>.node`` is already a different node. ``True`` (the default): the device node wins, with a warning; segment ends on that node move to the device node's location, and that node is dropped. ``False``: rename anyway and leave both nodes, so ``raise_on_duplicate_node_ids`` reports the clash.\n\n## Returns\n\nA deep copy of ``input_network`` with the adopted nodes renamed and turned.\n\nA connector with no network node at its device node is skipped.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "flip": {
+            "default": true
+          },
+          "instance_rows": {
+            "default": null
+          },
+          "replace_existing": {
+            "default": true
+          }
+        },
+        "required": [
+          "input_network"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.connect_required_nodes",
+      "summary": "Use this when a harness build needs every required node in the chosen network, connected, after the available network and any adopted device nodes are in.",
+      "description": "Adds geometry for required nodes the network does not route to yet.\n\n- A required node that is missing gets a node on a random spoke, 6 to 18\n  inches from the anchor in the XY plane, and a ``<node_id>_leg`` segment\n  to the anchor.\n- A required node with no segment gets a straight ``<node_id>_leg``\n  segment to the anchor. Its location does not change.\n\nThe anchor is the first node joined by segments to a required node.\nWithout one, it is the node ``hub`` if the network has it. Otherwise a new node is\nadded: ``far``, 4 inches in -X of the only required node, when exactly\none node is required, or ``hub`` at the origin. Nodes and segments that\nare already connected are not changed.\n\nUse it on the network the build turns into the chosen network. It does\nnot write ``available.json``, so generated geometry shows up only in the\nchosen network.\n\n## Args\n\n- **input_network** — Network dict. A copy is returned; the input is not modified.\n- **required_node_ids** — ``node_id`` values the chosen network must contain.\n- **rng** — ``random.Random`` used for spoke placement. Optional; defaults to the ``random`` module.\n\n## Returns\n\nA deep copy of ``input_network`` with the generated nodes and segments added.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "required_node_ids": {},
+          "rng": {
+            "default": null
+          }
+        },
+        "required": [
+          "input_network",
+          "required_node_ids"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.average_location",
+      "summary": "Use this when a harness build needs the middle of a set of nodes, such as where to place a new node near them.",
+      "description": "Return the average ``[x, y, z]`` of the nodes' locations.\n\n## Args\n\n- **nodes** — List of node dicts, each with a ``location``. An empty list returns ``[0.0, 0.0, 0.0]``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "nodes": {}
+        },
+        "required": [
+          "nodes"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.new_node",
+      "summary": "Use this when a harness build needs a node added at a location in the chosen network.",
+      "description": "Adds a node at a location.\n\n## Args\n\n- **input_network** — Network dict. A copy with the new node appended is returned.\n- **new_id** — ``node_id`` for the new node.\n- **new_location** — ``[x, y, z]`` world position. Optional; defaults to an empty location.\n- **new_rotation** — ``[alpha, beta, gamma]`` in degrees. Angles you omit are left unset. Optional.\n- **csys** — CSYS dict stored on the node. Optional; omit it to leave the node without a ``csys``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "new_id": {},
+          "new_location": {
+            "default": []
+          },
+          "new_rotation": {
+            "default": []
+          },
+          "csys": {
+            "default": null
+          }
+        },
+        "required": [
+          "input_network",
+          "new_id"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.end_all_segments_in_nodes",
+      "summary": "Use this when a harness build needs every segment end closed on a node in the chosen network.",
+      "description": "Give every segment end a node, and reject two different nodes at one location or two segments on the same endpoints.\n\n## Behavior\n\n- Verifies that each line or spline ends at the location of a node.\n- If two nodes share the same location and the same name, deletes one of them.\n- Nodes with mates that share a location become one node. Its id is\n  ``{nodea+nodeb}``, with the device node ids in order, unless one of them\n  was renamed by ``adopt_device_nodes``: then it keeps that\n  name. A node with mates alone at its location is left as it is. A fasten record is\n  not consulted: only the locations matter. A node has mates when it\n  carries ``mate`` or ``mates``.\n- If a segment endpoint has no matching node, creates one named `f\"N{segment_id}A\"` or `f\"N{segment_id}B\"` depending on which end is unmatched.\n\n## Errors\n\n- **Duplicate node:** raises `ValueError` if two nodes share the same location, unless both have mates.\n- **Duplicate segment:** raises `ValueError` if two segments share the same pair of endpoints.\n\n## Args\n\n- **input_network** — Network dict with `\"segments\"` and `\"nodes\"` keys.\n- **proximity_threshold** — Max distance between two points to be considered the same location. Defaults to `1e-6`.\n\n## Returns\n\nA deep copy of `input_network` with deduplication applied and any missing nodes added.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "proximity_threshold": {
+            "default": 1e-06
+          }
+        },
+        "required": [
+          "input_network"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.raise_on_duplicate_node_ids",
+      "summary": "Use this when a harness build needs every node name in the chosen network to be unique, whatever each node's source of truth.",
+      "description": "Raise ``ValueError`` when two nodes share a ``node_id``. The message\nnames each duplicate and describes every copy: its ``source_of_truth``,\nand, for a node that\n``adopt_device_nodes`` renamed, the name it has in the\navailable network. That tells you which copy to rename or delete there.\n\n## Args\n\n- **input_network** — Network dict with a ``\"nodes\"`` list. Not modified.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {}
+        },
+        "required": [
+          "input_network"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.ensure_nodes_exist",
+      "summary": "Use this when a harness build needs the required node ids that are still missing from a network.",
+      "description": "Return the required node ids that are not in the network.\n\nThe network is not modified. Missing ids come back in first-seen order.\n\n## Args\n\n- **input_network** — Network dict with a ``\"nodes\"`` list. Each node needs a ``node_id``. The network is not modified.\n- **set_of_required_nodes** — Node ids that must already be in the network. The return value is the ids from this list that are missing, in first-seen order.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "set_of_required_nodes": {}
+        },
+        "required": [
+          "input_network",
+          "set_of_required_nodes"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.calculate_possible_sub_networks",
+      "summary": "Use this when a harness build needs every minimal route that joins a set of required nodes.",
+      "description": "Return every minimal subnetwork that joins all of the required nodes.\n\nConnected segments means segments that share endpoint locations.\n\nA node is said to be connected to a segment if the node's location equals a segment's endpoint.\n\nA \"solution\" is when a set of segments is found that connects all nodes in the set of required nodes.\n\nThere can be zero, one, or many solutions. The output of this function should be a list of network dictionaries that are solutions.\n\nIf no solution is found, the list is empty.\n\nWhen exactly one node is required, every segment that leaves that node is kept, with the node at its other end. That other node does not have to be an instance. A lone connector still carries its available-network stub. Zero required nodes still return no segments.\n\n## Args\n\n- **input_network** — Network dict with ``\"segments\"`` and ``\"nodes\"``. A segment is connected to a node when they share an endpoint location.\n- **set_of_required_nodes** — Node ids one subnetwork must connect. Raises if any id is missing from the network. Returns a list of network dicts, one per minimal solution, or an empty list when no subnetwork connects them.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "set_of_required_nodes": {}
+        },
+        "required": [
+          "input_network",
+          "set_of_required_nodes"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.find_network_with",
+      "summary": "Use this when a harness build got more than one route and needs the one that contains a segment id or a node id the user named. Both id lists empty matches nothing.",
+      "description": "Keep the networks that contain any listed segment id or any listed node id.\n\nA network of segments A, B, C and a network of segments C, D, E:\n\n- ``segment_ids=[\"A\"]`` keeps the first network.\n- ``segment_ids=[\"B\", \"E\"]`` keeps both.\n- ``segment_ids=[\"C\"]`` keeps both.\n- ``segment_ids=[\"F\"]`` keeps nothing.\n\nBoth ``segment_ids`` and ``node_ids`` empty matches nothing. Call this\nonly when more than one solution came back and a stable id was named.\n\n## Args\n\n- **input_networks** — List of network dicts to filter.\n- **segment_ids** — Segment ids to look for. A network is kept when it contains any of these. Optional; pass an empty list to ignore segments.\n- **node_ids** — Node ids to look for. A network is kept when it contains any of these or any of ``segment_ids``. Optional; pass an empty list to ignore nodes. If both lists are empty, nothing matches.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_networks": {},
+          "segment_ids": {
+            "default": []
+          },
+          "node_ids": {
+            "default": []
+          }
+        },
+        "required": [
+          "input_networks"
+        ]
+      }
+    },
+    {
+      "id": "bundle_network_utils.reroute_segment",
+      "summary": "Use this when a harness build needs a segment that ends on one node moved onto a new node.",
+      "description": "Moves a segment that ends at an existing node to the coordinates of a new node.\n\n## Args\n\n- **input_network** — Network dict. A copy is returned; the input is not modified.\n- **existing_endpoint_node_name** — ``node_id`` whose location is a segment endpoint to move. The node must already exist.\n- **new_endpoint_node_name** — ``node_id`` whose location becomes that endpoint. The node must already exist. Every segment end sitting on the old node's location is moved.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_network": {},
+          "existing_endpoint_node_name": {},
+          "new_endpoint_node_name": {}
+        },
+        "required": [
+          "input_network",
+          "existing_endpoint_node_name",
+          "new_endpoint_node_name"
+        ]
+      }
+    }
+  ]
+}

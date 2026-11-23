@@ -1,0 +1,27 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/api/chosen_network.json",
+  "version": "0.12.2",
+  "title": "Harnice build API: chosen_network",
+  "description": "Public functions of harnice.lists.chosen_network. A build.py calls them as chosen_network.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "chosen_network",
+  "python_module": "harnice.lists.chosen_network",
+  "topics": [
+    "Chosen Network"
+  ],
+  "functions": [
+    {
+      "id": "chosen_network.save",
+      "summary": "Use this when a harness build has finished changing the chosen network and needs that dict written to disk.",
+      "description": "Replace the chosen-network file with this network dict.\n\n## Args\n\n- **network** — Network dict to write. Replaces the chosen-network file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "network": {}
+        },
+        "required": [
+          "network"
+        ]
+      }
+    }
+  ]
+}

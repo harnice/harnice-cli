@@ -1,0 +1,45 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/data/flattened_network.schema.json",
+  "version": "0.12.2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harnice flattened network",
+  "x-harnice-format": "csv",
+  "x-harnice-file": "networks/flat.csv in a harness revision folder",
+  "description": "The 2D drawing layout of a harness. One row of the CSV file. The header row holds these column names.",
+  "type": "object",
+  "properties": {
+    "segment_id": {
+      "type": "string",
+      "description": "id of the 3D segment this row flattens"
+    },
+    "node_at_end_a": {
+      "type": "string",
+      "description": "node id at end A after derive; A is the left end, or the upper end when the segment is vertical"
+    },
+    "node_at_end_b": {
+      "type": "string",
+      "description": "node id at end B"
+    },
+    "length": {
+      "type": "string",
+      "description": "arc length of the 3D curve, recomputed on every derive"
+    },
+    "length_tolerance": {
+      "type": "string",
+      "description": "kept from the previous row with this segment_id; not edited on the 2D page"
+    },
+    "angle": {
+      "type": "string",
+      "description": "heading in degrees from end A to the first bend; 0 is +X and console Y points down"
+    },
+    "angle_constraint": {
+      "type": "string",
+      "description": "match name for that first heading; blank means the heading is independent"
+    },
+    "subdivisions": {
+      "type": "string",
+      "description": "JSON list of {percent, angle, constraint}; percent is in (0, 100) where the next heading starts"
+    }
+  },
+  "additionalProperties": true
+}

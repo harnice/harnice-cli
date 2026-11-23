@@ -1,0 +1,105 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.2/src/harnice/schema/data/rev_history.schema.json",
+  "version": "0.12.2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harnice rev history",
+  "x-harnice-format": "tsv",
+  "x-harnice-file": "the revision history file in the part folder",
+  "description": "Every revision of a part and its release status. One row of the TSV file. The header row holds these column names.",
+  "type": "object",
+  "properties": {
+    "project_type": {
+      "type": "string",
+      "description": "the harnice project type (e.g. \"harness\", \"connector\", \"device\", \"system\", \"macro\", \"flagnote\", \"tblock\")"
+    },
+    "mfg": {
+      "type": "string",
+      "description": "who manufactures this (blank ok)"
+    },
+    "pn": {
+      "type": "string",
+      "description": "name, part number, other identifier of this part. mfg+mpn combination must be unique within the library."
+    },
+    "desc": {
+      "type": "string",
+      "description": "a brief description of this project"
+    },
+    "rev": {
+      "type": "string",
+      "description": "the revision of the part"
+    },
+    "status": {
+      "type": "string",
+      "description": "\"released\", \"obsolete\", etc. Harnice will not build a revision if the status has text in this field as a form of protection."
+    },
+    "releaseticket": {
+      "type": "string",
+      "description": "many companies do this, but it's not required."
+    },
+    "library_repo": {
+      "type": "string",
+      "description": "auto-filled on build if the current working directory is discovered to be a library repository."
+    },
+    "library_subpath": {
+      "type": "string",
+      "description": "auto-filled on build if in a library repository; directories between the library root and the part number (used as lib_subpath when pulling)"
+    },
+    "source_part_number": {
+      "type": "string",
+      "description": "harness only: system PN this harness was imported from"
+    },
+    "source_revision": {
+      "type": "string",
+      "description": "harness only: system revision this harness was imported from"
+    },
+    "source_lib_repo": {
+      "type": "string",
+      "description": "harness only: repository_locations.csv repo URL of that system"
+    },
+    "source_subpath": {
+      "type": "string",
+      "description": "harness only: path from that library root to the system PN folder"
+    },
+    "source_refdes": {
+      "type": "string",
+      "description": "harness only: harness refdes on the source system"
+    },
+    "datestarted": {
+      "type": "string",
+      "description": "auto-filled to be the date when this part was first intialized"
+    },
+    "datemodified": {
+      "type": "string",
+      "description": "updates to today's date upon build"
+    },
+    "datereleased": {
+      "type": "string",
+      "description": "up to user to fill in as needed"
+    },
+    "harnice_version": {
+      "type": "string",
+      "description": "auto-filled on build: git commit when Harnice is a clone, otherwise the installed version tag"
+    },
+    "drawnby": {
+      "type": "string",
+      "description": "auto-filled, the person who created the part"
+    },
+    "checkedby": {
+      "type": "string",
+      "description": "the person who checked the part, blank ok"
+    },
+    "revisionupdates": {
+      "type": "string",
+      "description": "a brief description of the changes made to this revision"
+    },
+    "affectedinstances": {
+      "type": "string",
+      "description": "the instance names of the instances that were affected by this revision. can be referenced later by PDF builders and more."
+    },
+    "last_build": {
+      "type": "string",
+      "description": "\"succeeded\" or \"failed\" after the latest build of this revision; blank until first build"
+    }
+  },
+  "additionalProperties": true
+}
