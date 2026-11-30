@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.3/src/harnice/schema/api/available_network.json",
-  "version": "0.12.3",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.4/src/harnice/schema/api/available_network.json",
+  "version": "0.12.4",
   "title": "Harnice build API: available_network",
   "description": "Public functions of harnice.lists.available_network. A build.py calls them as available_network.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "available_network",
@@ -22,7 +22,7 @@
     {
       "id": "available_network.save",
       "summary": "Use this when a harness build has changed the available network and the change belongs in ``available.json``.",
-      "description": "Replace this revision's available network file with ``network``.\n\nEverything the available network editor shows comes from this file, so\na node or segment a build adds is only visible there once it is saved.\n\n## Args\n\n- **network** — Network dict with ``\"nodes\"`` and ``\"segments\"``.",
+      "description": "Replace this revision's available network file with ``network``.\n\nEverything the available network editor shows comes from this file, so\na node or segment a build adds is only visible there once it is saved.\n\n## Args\n\n- **network** — Network dict with ``\"nodes\"`` and ``\"segments\"``.\n\nA node whose ``source_of_truth`` is ``\"gui\"`` in the saved file belongs\nto the available network editor. ``network`` must hold exactly one node\nwith its id, unchanged.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -31,12 +31,18 @@
         "required": [
           "network"
         ]
-      }
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If ``network`` changes, removes, or adds a second copy of a node the saved file says is controlled by the GUI."
+        }
+      ]
     },
     {
       "id": "available_network.source_of_truth",
       "summary": "Use this when a harness build needs to know where an available-network node or segment comes from.",
-      "description": "Return the ``source_of_truth`` of a node or segment: ``\"gui\"``, or the\nid of the routing context it was read from.\n\nAn item with no ``source_of_truth`` is ``\"gui\"``, except a node that\ncarries a ``mate`` tag, which came from the source system\n(``SOURCE_SYSTEM_CONTEXT``).",
+      "description": "Return the ``source_of_truth`` of a node or segment: ``\"gui\"``,\n``\"source part\"`` (``SOURCE_PART``), or the id of another routing\ncontext it was read from.\n\nAn item with no ``source_of_truth`` is ``\"gui\"``, except a node that\ncarries a ``mate`` tag, which came from the source part\n(``SOURCE_PART``).",
       "parameters": {
         "type": "object",
         "properties": {

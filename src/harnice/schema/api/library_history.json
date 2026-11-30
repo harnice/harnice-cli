@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.3/src/harnice/schema/api/library_history.json",
-  "version": "0.12.3",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.4/src/harnice/schema/api/library_history.json",
+  "version": "0.12.4",
   "title": "Harnice build API: library_history",
   "description": "Public functions of harnice.lists.library_history. A build.py calls them as library_history.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "library_history",

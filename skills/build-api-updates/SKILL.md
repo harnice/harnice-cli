@@ -51,6 +51,60 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-11-28 — branch 1596-should-be-able-to-open-projects-that-are-released-just-not-build-them: released revisions open read-only
+
+**Behavior** `fileio.verify_revision_structure()`. It no longer raises when
+the open revision has a status (for example `"released"`). It also leaves
+that revision's history row alone instead of updating `library_repo` and
+`library_subpath`. The build (`harnice -b`) now refuses such a revision
+instead, with the same "status is not clear" error. No call changes. A script
+that called `verify_revision_structure()` to stop on a released revision must
+check `rev_history.info(field="status") != ""` itself.
+
+### 2026-11-27 — branch 1597-node-source-of-truth-should-actually-be-a-dropdown: "source part" source of truth, builds cannot touch GUI nodes
+
+**Renamed** `available_network.SOURCE_SYSTEM_CONTEXT` →
+`available_network.SOURCE_PART`. Replace the name in `build.py`.
+
+**Behavior** its value changed from `"source physical model.step"` to
+`"source part"`. `physical_assembly.list_device_nodes` and
+`physical_assembly.list_segments` tag with it, and `source_of_truth` returns
+it for a node with a `mate` tag. A script that compares `source_of_truth` to
+the literal `"source physical model.step"` must compare to
+`available_network.SOURCE_PART` instead. Old items in `available.json` keep
+the old tag until the next build drops them with `keep_only_gui` and writes
+them fresh. The console's `"source physical model.step"` routing context (the
+3D model file) keeps its name.
+
+**Behavior** `available_network.save(network)`. It now reads the saved
+`available.json` first. Every node there whose `source_of_truth` is `"gui"`
+must appear in `network` exactly once, unchanged. Otherwise it raises a
+`ValueError` that names the node. No call changes. A script that moves,
+renames, or deletes a `"gui"` node before saving must stop doing that.
+
+**Behavior** stock harness build instructions. The available network editor's
+Source of truth field is now a dropdown, so a node can be set to GUI. The
+build still writes every source part node and segment fresh. An object
+already in the available network with the same id and the same source of
+truth is replaced. One with the same id and a different source of truth
+raises a `ValueError`. A `build.py` that copies the stock network section
+should replace its `list_device_nodes` loop with:
+
+```python
+for device_node in physical_assembly.list_device_nodes(rev_history.info()):
+    kept_nodes = []
+    for node in available["nodes"]:
+        if node["node_id"] != device_node["node_id"]:
+            kept_nodes.append(node)
+            continue
+        if available_network.source_of_truth(node) != available_network.source_of_truth(device_node):
+            raise ValueError(f"Node {node['node_id']!r} has a different source of truth")
+    available["nodes"] = kept_nodes
+    available["nodes"].append(device_node)
+```
+
+and do the same for `list_segments`, keyed on `segment_id`.
+
 ### 2026-11-23 — branch bus-without-harness-warning: unharnessed bus connectors warn
 
 **Behavior** `harnesses.verify()`. A device connector that a bus ends on,

@@ -189,6 +189,12 @@ def main():
     # Ensure we are inside a revision folder
     # -----------------------------
     fileio.verify_revision_structure()
+    # A revision with a status (for example "released") opens read-only but never builds.
+    if rev_history.info(field="status") != "":
+        raise RuntimeError(
+            f"Revision {state.rev} status is not clear. "
+            f"Harnice only builds revisions with a blank status."
+        )
     _ensure_drawnby()
     item_type = rev_history.info(field="project_type")
     state.set_project_type(item_type)

@@ -609,7 +609,7 @@ def list_device_nodes(source):
       no placed device with a body.
     """
     from harnice.lists.available_network import (
-        SOURCE_SYSTEM_CONTEXT,
+        SOURCE_PART,
         tag_source_of_truth,
     )
 
@@ -621,7 +621,7 @@ def list_device_nodes(source):
     model = load_assembly(os.path.join(revision, "physical.json"))
     placements = locked_placements(discovered, model)
     return tag_source_of_truth(
-        device_nodes(discovered, placements), SOURCE_SYSTEM_CONTEXT
+        device_nodes(discovered, placements), SOURCE_PART
     )
 
 
@@ -651,13 +651,13 @@ def list_segments(source):
     if not isinstance(data, dict):
         return []
     from harnice.lists.available_network import (
-        SOURCE_SYSTEM_CONTEXT,
+        SOURCE_PART,
         tag_source_of_truth,
     )
 
     return tag_source_of_truth(
         [seg for seg in data.get("segments") or [] if isinstance(seg, dict)],
-        SOURCE_SYSTEM_CONTEXT,
+        SOURCE_PART,
     )
 
 def source_system_revision_folder(rev_history_row=None):

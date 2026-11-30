@@ -64,15 +64,47 @@ available = available_network.load()
 # nodes and segments is the source system's physical model: a node at each
 # device node ("<device_refdes>.<node_id>") and each segment routed there.
 available = available_network.keep_only_gui(available)
+
+# Write every source part node again. A node already in the available
+# network with the same id and the same source of truth is replaced. One with
+# the same id and a different source of truth (for example a node you set to
+# "GUI" in the available network editor's Source of truth dropdown) is an
+# error: set it back to "Source part" there, or rename it.
 for device_node in physical_assembly.list_device_nodes(rev_history.info()):
     # To leave one out, skip it here, for example:
     # if device_node["node_id"].startswith("RACK-2."):
     #     continue
+    kept_nodes = []
+    for node in available["nodes"]:
+        if node["node_id"] != device_node["node_id"]:
+            kept_nodes.append(node)
+            continue
+        if available_network.source_of_truth(node) != available_network.source_of_truth(device_node):
+            raise ValueError(
+                f"Node {node['node_id']!r} is already in the available network with source of truth "
+                f"{available_network.source_of_truth(node)!r}, but the source part also has it. "
+                "Set its source of truth back to \"Source part\" in the available network editor, or rename it."
+            )
+    available["nodes"] = kept_nodes
     available["nodes"].append(device_node)
+
+# Write every source part segment again, the same way.
 for segment in physical_assembly.list_segments(rev_history.info()):
     # To leave one out, skip it here, for example:
     # if segment["segment_id"] == "S1":
     #     continue
+    kept_segments = []
+    for existing in available["segments"]:
+        if existing["segment_id"] != segment["segment_id"]:
+            kept_segments.append(existing)
+            continue
+        if available_network.source_of_truth(existing) != available_network.source_of_truth(segment):
+            raise ValueError(
+                f"Segment {existing['segment_id']!r} is already in the available network with source of truth "
+                f"{available_network.source_of_truth(existing)!r}, but the source part also has it. "
+                "Rename it, or delete it from the available network editor."
+            )
+    available["segments"] = kept_segments
     available["segments"].append(segment)
 available_network.save(available)
 

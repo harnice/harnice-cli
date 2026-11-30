@@ -14,7 +14,8 @@ The calls a build uses for this are `available_network`, `bundle_network_utils`,
 - **Needed node** — a node the harness must reach. Usually one per connector, named `<connector_group>.node`.
 - **Source of truth** — where a node or segment came from:
     - `"gui"`: you drew it, or the build added it for you to edit. It stays in the file.
-    - A routing context, such as `"source physical model.step"` (the source system). The build reloads it fresh every time.
+    - `"source part"`: read from the source system's device nodes and routed segments. The build writes it fresh every time, and stops if an object with the same id has a different source of truth.
+    - Another routing context id. The build reloads it fresh every time.
 
 ## Where the available network comes from
 

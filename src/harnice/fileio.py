@@ -939,10 +939,11 @@ def verify_revision_structure():
     - If cwd is a part folder that contains rev folders: prints a message and exits.
     - Otherwise: fails — create new projects from the Harnice console (**New project…**).
 
-    Ensures revision_history exists and that the revision status is blank (Harnice only
-    builds revisions with blank status). Updates revision_history library_repo /
-    library_subpath from the current path. Does not change ``datemodified``; that
-    is stamped when the project is built.
+    Ensures revision_history exists. A revision with a status (for example
+    "released") still opens; the build refuses it instead. While the status is
+    blank, updates revision_history library_repo / library_subpath from the
+    current path. Does not change ``datemodified``; that is stamped when the
+    project is built.
     """
     from harnice.lists import rev_history
 
@@ -979,15 +980,10 @@ def verify_revision_structure():
         except FileNotFoundError:
             rev_history.append(next_rev=state.rev)
 
-        # --- Status must be blank to proceed ---
-        if rev_history.info(field="status") != "":
-            raise RuntimeError(
-                f"Revision {state.rev} status is not clear. "
-                f"Harnice only builds revisions with a blank status."
-            )
-
         print(f"Loaded PN: {state.pn}, Rev: {state.rev}")
-        rev_history.update_library_identity()
+        # A revision with a status is read-only, so its history row is left as is.
+        if rev_history.info(field="status") == "":
+            rev_history.update_library_identity()
     except RuntimeError as exc:
         if "another program has it open" in str(exc):
             print(exc)

@@ -74,8 +74,38 @@ def save(network):
     ## Args
 
     - **network** — Network dict with ``"nodes"`` and ``"segments"``.
+
+    A node whose ``source_of_truth`` is ``"gui"`` in the saved file belongs
+    to the available network editor. ``network`` must hold exactly one node
+    with its id, unchanged.
+
+    **Raises:**
+    - ``ValueError``: If ``network`` changes, removes, or adds a second copy
+      of a node the saved file says is controlled by the GUI.
     """
     path = fileio.path("available network")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+        new_nodes = json.loads(json.dumps(network.get("nodes", [])))
+        for old in saved.get("nodes", []):
+            if source_of_truth(old) != GUI:
+                continue
+            copies = [node for node in new_nodes if node.get("node_id") == old.get("node_id")]
+            if len(copies) == 1 and copies[0] == old:
+                continue
+            if not copies:
+                change = "removes it"
+            elif len(copies) > 1:
+                change = f"adds {len(copies) - 1} more node(s) with its id"
+            else:
+                change = "changes it"
+            raise ValueError(
+                f"Node {old.get('node_id')!r} is controlled by the GUI "
+                f"(source of truth \"gui\" in {path}), and this build {change}. "
+                "Skip it in build.py, or set its source of truth back to a "
+                "routing context in the available network editor."
+            )
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(network, f, indent=4)
@@ -88,26 +118,27 @@ def save(network):
 # A node or segment drawn in the available network editor, or added by a
 # build step that leaves it for you to edit.
 GUI = "gui"
-# A node or segment read from the source system's physical model. This is
-# the routing context the console lists as "Source part physical model".
-SOURCE_SYSTEM_CONTEXT = "source physical model.step"
+# A node or segment read from the source part: the source system's device
+# nodes and the segments routed on its physical model page.
+SOURCE_PART = "source part"
 
 
 def source_of_truth(item):
     """
     Use this when a harness build needs to know where an available-network node or segment comes from.
 
-    Return the ``source_of_truth`` of a node or segment: ``"gui"``, or the
-    id of the routing context it was read from.
+    Return the ``source_of_truth`` of a node or segment: ``"gui"``,
+    ``"source part"`` (``SOURCE_PART``), or the id of another routing
+    context it was read from.
 
     An item with no ``source_of_truth`` is ``"gui"``, except a node that
-    carries a ``mate`` tag, which came from the source system
-    (``SOURCE_SYSTEM_CONTEXT``).
+    carries a ``mate`` tag, which came from the source part
+    (``SOURCE_PART``).
     """
     if item.get("source_of_truth"):
         return item["source_of_truth"]
     if item.get("mate") or item.get("mates"):
-        return SOURCE_SYSTEM_CONTEXT
+        return SOURCE_PART
     return GUI
 
 

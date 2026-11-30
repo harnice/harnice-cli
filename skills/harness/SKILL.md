@@ -313,9 +313,11 @@ writes nothing. `available_network.save(network)` writes the file.
 
 Every node and segment has a `source_of_truth`: `"gui"` (drawn in the
 available network editor, or added by a build step for you to edit) or
-the id of the routing context it was read from
-(`available_network.SOURCE_SYSTEM_CONTEXT`, `"source physical model.step"`,
-for the source system's physical model). A missing `source_of_truth` is
+`"source part"` (`available_network.SOURCE_PART`, read from the source
+system's device nodes and routed segments), or the id of another routing
+context it was read from. The stock build writes every source part object
+again and raises if an object with the same id has a different source of
+truth. A missing `source_of_truth` is
 `"gui"`, except a node with a `mate` tag. The editor shows exactly what
 is in `available.json`, so a build step that adds to the available
 network saves it. Generated geometry is `"gui"`, so it stays where the
