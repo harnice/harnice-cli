@@ -635,15 +635,17 @@ _APPLIED_TRACES_GROUP_ID = "applied-traces"
 # not know that type (``WARNING: unknown type: svg:configuration``). Visible
 # strings are written into text nodes when the system builds the device; the
 # element is metadata only.
+# Harnice metadata elements Inkscape does not know: a device's ``<configuration>``
+# and a block diagram's ``<harness>`` records. ``harness\b`` does not match ``harnesses``.
 _CONFIGURATION_ELEMENT_RE = re.compile(
-    r"<((?:[\w.-]+:)?configuration)\b(?:[^>]*/>|[^>]*>.*?</\1\s*>)",
+    r"<((?:[\w.-]+:)?(?:configuration|harness))\b(?:[^>]*/>|[^>]*>.*?</\1\s*>)",
     re.IGNORECASE | re.DOTALL,
 )
 
 
 def strip_configuration_elements(svg_text: str) -> str:
-    """Remove Harnice ``<configuration>`` metadata from SVG sent to Inkscape."""
-    if not svg_text or "configuration" not in svg_text:
+    """Remove Harnice ``<configuration>`` and ``<harness>`` metadata from SVG sent to Inkscape."""
+    if not svg_text or ("configuration" not in svg_text and "<harness" not in svg_text):
         return svg_text
     return _CONFIGURATION_ELEMENT_RE.sub("", svg_text)
 

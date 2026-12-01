@@ -41,8 +41,8 @@ def define(
 
     Declares one harness. Without ``mpn`` it prints a warning on every build
     naming the build instructions line to add the design information to, and
-    the harness is left off the BOM, like a drawn harness with no MPN on its
-    refdes marker. With ``mpn`` the harness gets a BOM row, and with
+    the harness is left off the BOM, like a drawn harness with no MPN in its
+    harness properties. With ``mpn`` the harness gets a BOM row, and with
     ``design_exists=True`` its design is pulled in for checks. Either way the
     harness gets an instance (``item_type`` ``harness``) whose appearance is
     ``#3a6ea5``. Its trace in the Analyze harnesses view uses that appearance,
@@ -67,7 +67,7 @@ def define(
     if refdes in system.drawn_harness_buses:
         raise ValueError(
             f"Harness {refdes} is drawn on the block diagram. Its design information "
-            f"goes on its refdes marker there, not in harnesses.define()."
+            f"goes in its harness properties there, not in harnesses.define()."
         )
     if refdes in system.code_harnesses:
         raise ValueError(

@@ -51,6 +51,70 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-11-28 — branch 1578-make-refdes-markers-go-away (#1578): harness refdes lives on its segments
+
+A harness's refdes used to live on a hidden red dot on one of its segments,
+a `circle.harness-refdes-marker`. The dot also held the harness's design
+fields. Now each harness segment carries the refdes as `data-refdes` on its
+own `<line>`, and the design fields live in one `<harness>` record per
+refdes. Bus segments never carry a refdes.
+
+Harnice does not read refdes markers. In a block diagram that still has them,
+every harness reads as having no refdes: no harness rows on the BOM, and
+`mating_harness_refdes` is blank in the system connector list. Update every
+block diagram before the first build or the first save from the editor.
+
+**Removed** `circle.harness-refdes-marker` and its group
+`<g id="harness-refdes-markers">` in block diagram SVGs. Make these edits
+in each `blockdiagram.svg` in the project. Do not edit the generated drawings
+under `instance_data/macro/` or a subsystem's `symbol.svg`; the next build
+rewrites them. A subsystem's copy under `instance_data/system/*/` comes from
+that subsystem's own project: update the subsystem project itself, then pull
+it again.
+
+Edit each file as text. Change only the elements named here, and leave the
+rest of the file as it is.
+
+- Find the harness segments: every `<line>` whose `class` has
+  `harness-wire`. A `<line>` whose `class` has `harness-bus` is a bus
+  segment. It gets no refdes and is not part of any harness.
+- Group the harness segments into harnesses. Two harness segments are in the
+  same harness when they share an end point: `x1,y1` or `x2,y2` of one equals
+  `x1,y1` or `x2,y2` of the other. Keep joining until no more segments join.
+- For each marker with a non-empty `data-refdes`, find the segment nearest its
+  `cx,cy`, harness or bus. Skip the marker if that segment is a bus segment
+  or is more than 8 units away.
+- Set `data-refdes` to the marker's `data-refdes` on every segment in that
+  segment's harness. Put the attribute right after `class`.
+- If one harness gets two different refdes from two markers, stop and ask
+  me which one it keeps.
+- For each refdes whose marker has any of `data-pn`, `data-mfg`,
+  `data-lib-repo`, `data-lib-subpath`, `data-rev`, or `data-design-exists`,
+  write one `<harness>` record. Rename the attributes like this:
+  `data-pn` → `mpn`, `data-mfg` → `mfg`, `data-lib-repo` → `lib_repo`,
+  `data-lib-subpath` → `lib_subpath`, `data-rev` → `rev`,
+  `data-design-exists` → `design_exists`. If two markers have the same
+  refdes, the first one in the file with a `data-pn` gives the fields.
+- Put the records in a `<g id="harness-definitions">` inside
+  `<g id="harnesses">`, where `<g id="harness-refdes-markers">` was:
+
+  ```xml
+  <g id="harness-definitions">
+    <harness refdes="H1" mpn="test-harness-1" lib_repo="https://github.com/harnice/harnice" lib_subpath="tests/" rev="1" design_exists="TRUE" />
+  </g>
+  ```
+
+  With no records, write the empty group as `<g id="harness-definitions" />`.
+- Delete `<g id="harness-refdes-markers">` and every circle in it.
+- A harness with no marker keeps no `data-refdes`. The editor shows it with
+  "NO REFDES" bars until it gets one.
+
+Then build the project and compare the new `bom` and system connector list
+with the ones in git. The harness rows and every `mating_harness_refdes`
+must match. Open the block diagram in the editor. There must be no
+"NO REFDES" bars, except on harnesses that had no marker, and no red squares
+with "!". Tell me about any that remain.
+
 ### 2026-11-28 — branch 1596-should-be-able-to-open-projects-that-are-released-just-not-build-them: released revisions open read-only
 
 **Behavior** `fileio.verify_revision_structure()`. It no longer raises when

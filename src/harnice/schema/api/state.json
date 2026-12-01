@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.4/src/harnice/schema/api/state.json",
-  "version": "0.12.4",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.5/src/harnice/schema/api/state.json",
+  "version": "0.12.5",
   "title": "Harnice build API: state",
   "description": "Public functions of harnice.state. A build.py calls them as state.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "state",

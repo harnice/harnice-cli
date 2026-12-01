@@ -1259,7 +1259,7 @@ def adopt_device_nodes(
 
         target["node_id"] = connector_node_id
         if flip:
-            turned = _matmul3(_rotation_of(target), _zyx_rotation_matrix(0.0, 0.0, 180.0))
+            turned = _matmul3(_rotation_of(target), _zyx_rotation_matrix(0.0, 180.0, 0.0))
             target["alpha"], target["beta"], target["gamma"] = [
                 round(angle, 6) for angle in _euler_zyx_from_matrix(turned)
             ]

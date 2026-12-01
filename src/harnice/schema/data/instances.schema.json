@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.4/src/harnice/schema/data/instances.schema.json",
-  "version": "0.12.4",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.5/src/harnice/schema/data/instances.schema.json",
+  "version": "0.12.5",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Harnice instances",
   "x-harnice-format": "json",

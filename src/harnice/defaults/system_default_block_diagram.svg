@@ -6,7 +6,7 @@
       <g id="harness-segments"></g>
       <g id="elbow-boxes" pointer-events="none"></g>
       <g id="junction-dots" pointer-events="none"></g>
-      <g id="harness-refdes-markers" opacity="0"></g>
+      <g id="harness-definitions"></g>
       <g id="harness-segment-refdes-labels"></g>
     </g>
   </g>

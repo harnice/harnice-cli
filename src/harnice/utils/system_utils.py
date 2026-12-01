@@ -68,8 +68,8 @@ def apply_staged_instance_renames():
 
     A destination that is still another instance's refdes, or a folder that
     is not itself being renamed, stops that pair. The trees are not merged,
-    and the attribute stays for the next build. Harness markers are left
-    alone. Text in ``build.py`` is not rewritten. A name
+    and the attribute stays for the next build. Harness records and
+    segments are left alone. Text in ``build.py`` is not rewritten. A name
     ``physical_assembly`` would reject as a folder is left staged.
 
     **Returns:**
@@ -513,8 +513,8 @@ def apply_staged_instance_renames():
 def export_bom_from_block_diagram():
     """
     Build the system BOM from the block diagram SVG (placed components: ``component device``
-    or ``component subsystem``, plus harnesses that have an MPN on
-    a refdes marker).
+    or ``component subsystem``, plus harnesses that have an MPN in
+    their harness record).
 
     Reads ``fileio.path("block diagram")``, collects each item's refdes and pull metadata
     attributes on the root ``<g>``, writes ``fileio.path("bom")`` as a TSV with the
@@ -528,12 +528,13 @@ def export_bom_from_block_diagram():
     ``configuration``: booleans as ``TRUE`` / ``FALSE``, lists and dicts as compact JSON,
     unset values blank. A field id that matches a standard column is left only in the JSON.
 
-    Harnesses are taken from ``circle.harness-refdes-marker`` elements that have both a
-    non-empty ``data-refdes`` and ``data-pn``. Library fields come from ``data-lib-repo``,
-    ``data-lib-subpath``, and ``data-rev``. Those rows have ``harness`` set to ``TRUE``,
-    and ``design_exists`` set to ``TRUE`` when the marker's ``data-design-exists`` is
-    ``TRUE`` (the "Design exists" box in the harness properties panel).
-    One BOM row is emitted per unique harness refdes (first marker wins).
+    Harnesses are taken from ``<harness>`` records under ``#harness-definitions`` that
+    have both a non-empty ``refdes`` and ``mpn``, when a harness segment's
+    ``data-refdes`` uses that refdes. Library fields come from ``mfg``, ``lib_repo``,
+    ``lib_subpath``, and ``rev``. Those rows have ``harness`` set to ``TRUE``, and
+    ``design_exists`` set to ``TRUE`` when the record's ``design_exists`` is ``TRUE``
+    (the "Design exists" box in the harness properties panel).
+    One BOM row is emitted per unique harness refdes (first record wins).
 
     **Returns:**
     - `list[str]`: Reference designators for each placed component and harness in the diagram.
@@ -610,20 +611,22 @@ def export_bom_from_block_diagram():
         )
         refdes_list.append(refdes)
 
-    # Harnesses with MPN on a refdes marker (same pull columns as devices).
-    seen_harness_refdes = set()
+    # Harnesses with an MPN in their harness record (same pull columns as devices).
+    # A record counts only when a harness segment outside any placed symbol uses its refdes.
+    drawn_refdes = set()
     for el in root.iter():
-        if block_diagram_utils._svg_local_tag(el.tag) != "circle":
+        if not block_diagram_utils._svg_is_harness_wire_line(el):
             continue
-        cls = el.get("class") or ""
-        if "harness-refdes-marker" not in cls.split():
-            continue
-        # Markers baked into a placed device/subsystem symbol are not harness instances.
         if block_diagram_utils._svg_placed_component_root_g_for_descendant(el, parent_map) is not None:
             continue
-        refdes = (el.get("data-refdes") or "").strip()
-        mpn = (el.get("data-pn") or "").strip()
-        if not refdes or not mpn:
+        drawn_refdes.add((el.get("data-refdes") or "").strip())
+    seen_harness_refdes = set()
+    for el in root.iter():
+        if block_diagram_utils._svg_local_tag(el.tag) != "harness":
+            continue
+        refdes = (el.get("refdes") or "").strip()
+        mpn = (el.get("mpn") or "").strip()
+        if not refdes or not mpn or refdes not in drawn_refdes:
             continue
         if refdes in seen_harness_refdes:
             continue
@@ -631,17 +634,17 @@ def export_bom_from_block_diagram():
         rows.append(
             {
                 "device_refdes": refdes,
-                "MFG": (el.get("data-mfg") or el.get("mfg") or el.get("MFG") or "").strip(),
+                "MFG": (el.get("mfg") or "").strip(),
                 "MPN": mpn,
-                "lib_repo": (el.get("data-lib-repo") or "").strip(),
-                "lib_subpath": (el.get("data-lib-subpath") or "").strip(),
-                "rev": (el.get("data-rev") or "").strip(),
+                "lib_repo": (el.get("lib_repo") or "").strip(),
+                "lib_subpath": (el.get("lib_subpath") or "").strip(),
+                "rev": (el.get("rev") or "").strip(),
                 "harness": "TRUE",
                 "system": "",
                 "configuration": "",
                 "design_exists": (
                     "TRUE"
-                    if (el.get("data-design-exists") or "").strip().upper() == "TRUE"
+                    if (el.get("design_exists") or "").strip().upper() == "TRUE"
                     else ""
                 ),
             }
@@ -851,8 +854,8 @@ def make_connector_list():
     Each row is one harness connector circle under a placed **device**
     symbol—every connector on every placed instance, whether or not a harness wire mates to
     it. When a harness wire endpoint is within mate tolerance of the connector,
-    ``mating_harness_refdes`` is taken from that harness cluster's refdes marker (blank if the
-    cluster has no marker). When no harness wire mates to the connector,
+    ``mating_harness_refdes`` is that harness segment's ``data-refdes`` (blank if the
+    segment has none). When no harness wire mates to the connector,
     ``mating_harness_refdes`` is ``<unmated>``. Multiple wire segments meeting the same
     connector still produce a single row. ``device_connector_mpn`` is resolved from each
     instance's signals list by ``connector_id``. The
@@ -955,7 +958,6 @@ def make_connector_list():
         y1 = float(el.get("y1", 0))
         x2 = float(el.get("x2", 0))
         y2 = float(el.get("y2", 0))
-        sw = float(el.get("stroke-width") or 1)
         harness_lines.append(
             {
                 "id": wid,
@@ -963,79 +965,10 @@ def make_connector_list():
                 "y1": y1,
                 "x2": x2,
                 "y2": y2,
-                "sw": sw,
                 "stroke": (el.get("stroke") or "").strip(),
+                "refdes": (el.get("data-refdes") or "").strip(),
             }
         )
-
-    # segment id -> cluster key (sorted segment ids in connected component)
-    seg_by_id = {h["id"]: h for h in harness_lines}
-    adj = {hid: set() for hid in seg_by_id}
-    for h in harness_lines:
-        k1 = block_diagram_utils._svg_wire_coord_key(h["x1"], h["y1"])
-        k2 = block_diagram_utils._svg_wire_coord_key(h["x2"], h["y2"])
-        for o in harness_lines:
-            if o["id"] == h["id"]:
-                continue
-            ok1 = block_diagram_utils._svg_wire_coord_key(o["x1"], o["y1"])
-            ok2 = block_diagram_utils._svg_wire_coord_key(o["x2"], o["y2"])
-            if ok1 == k1 or ok2 == k1 or ok1 == k2 or ok2 == k2:
-                adj[h["id"]].add(o["id"])
-                adj[o["id"]].add(h["id"])
-
-    cluster_key_by_seg = {}
-    visited = set()
-    for hid in seg_by_id:
-        if hid in visited:
-            continue
-        stack = [hid]
-        comp = []
-        while stack:
-            u = stack.pop()
-            if u in visited:
-                continue
-            visited.add(u)
-            comp.append(u)
-            stack.extend(v for v in adj[u] if v not in visited)
-        ckey = "|".join(sorted(comp))
-        for u in comp:
-            cluster_key_by_seg[u] = ckey
-
-    hit_tol = 8.0
-
-    harness_refdes_by_cluster = {}
-    for el in root.iter():
-        if block_diagram_utils._svg_local_tag(el.tag) != "circle":
-            continue
-        cls = el.get("class") or ""
-        if "harness-refdes-marker" not in cls.split():
-            continue
-        try:
-            cx = float(el.get("cx", 0))
-            cy = float(el.get("cy", 0))
-        except (TypeError, ValueError):
-            continue
-        sid = None
-        best_d = float("inf")
-        for h in harness_lines:
-            d = block_diagram_utils._svg_dist_point_to_segment(
-                cx, cy, h["x1"], h["y1"], h["x2"], h["y2"]
-            )
-            tol = max(h["sw"] * 2.0, hit_tol)
-            if d <= tol and d < best_d:
-                best_d = d
-                sid = h["id"]
-        if not sid:
-            continue
-        ckey = cluster_key_by_seg.get(sid)
-        if not ckey:
-            continue
-        rd = (el.get("data-refdes") or "").strip()
-        if rd and (
-            ckey not in harness_refdes_by_cluster
-            or not harness_refdes_by_cluster.get(ckey)
-        ):
-            harness_refdes_by_cluster[ckey] = rd
 
     # Bus segments. Each connected set of bus segments is one bus, named by its
     # first segment id in sorted order. Harness runs and buses meet at shared
@@ -1086,10 +1019,10 @@ def make_connector_list():
 
     # Every drawn harness refdes, with the buses its runs touch.
     buses_of_drawn_harness = {
-        rd: set() for rd in harness_refdes_by_cluster.values() if rd
+        h["refdes"]: set() for h in harness_lines if h["refdes"]
     }
     for h in harness_lines:
-        rd = harness_refdes_by_cluster.get(cluster_key_by_seg.get(h["id"], ""), "")
+        rd = h["refdes"]
         if not rd:
             continue
         for x, y in ((h["x1"], h["y1"]), (h["x2"], h["y2"])):
@@ -1102,7 +1035,7 @@ def make_connector_list():
     # Each drawn harness's line color, from its first segment in id order.
     system.drawn_harness_colors = {}
     for h in sorted(harness_lines, key=lambda h: h["id"]):
-        rd = harness_refdes_by_cluster.get(cluster_key_by_seg.get(h["id"], ""), "")
+        rd = h["refdes"]
         if rd and rd not in system.drawn_harness_colors:
             system.drawn_harness_colors[rd] = h["stroke"] or DEFAULT_HARNESS_COLOR
 
@@ -1139,8 +1072,7 @@ def make_connector_list():
 
     for h in harness_lines:
         x1, y1, x2, y2 = h["x1"], h["y1"], h["x2"], h["y2"]
-        ckey = cluster_key_by_seg.get(h["id"], "")
-        h_ref = harness_refdes_by_cluster.get(ckey, "") if ckey else ""
+        h_ref = h["refdes"]
 
         endpoints = (
             [(x1, y1), (x2, y2)]
@@ -4294,8 +4226,8 @@ def refresh_block_diagram_placed_symbols(svg_text):
         Strip Harnice object semantics from nested graphics inside a subsystem symbol.
 
         Nested ``component`` groups, harness wires, mating taps, and ICD flags become
-        plain drawing elements so only the outer placed subsystem instance counts as a
-        real BOM / connector object.
+        plain drawing elements, and harness records are removed, so only the outer
+        placed subsystem instance counts as a real BOM / connector object.
         """
         local = block_diagram_utils._svg_local_tag
 
@@ -4337,23 +4269,15 @@ def refresh_block_diagram_placed_symbols(svg_text):
             ):
                 continue
             strip_classes(line, {"wire", "harness-wire", "harness-bus"})
-            for attr in ("data-from", "data-to"):
+            for attr in ("data-from", "data-to", "data-refdes"):
                 if attr in line.attrib:
                     del line.attrib[attr]
 
-        for el in placed_root.iter():
-            classes = set((el.get("class") or "").split())
-            if "harness-refdes-marker" in classes:
-                strip_classes(el, {"harness-refdes-marker"})
-                for attr in (
-                    "data-refdes",
-                    "data-pn",
-                    "data-lib-repo",
-                    "data-lib-subpath",
-                    "data-rev",
-                ):
-                    if attr in el.attrib:
-                        del el.attrib[attr]
+        # Harness records describe the subsystem's own harnesses, not this system's.
+        for parent in list(placed_root.iter()):
+            for child in list(parent):
+                if local(child.tag) == "harness":
+                    parent.remove(child)
 
         parent_map = {c: p for p in placed_root.iter() for c in list(p)}
         parent_map[placed_root] = None
