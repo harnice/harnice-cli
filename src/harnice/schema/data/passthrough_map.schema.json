@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.5/src/harnice/schema/data/passthrough_map.schema.json",
-  "version": "0.12.5",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.6/src/harnice/schema/data/passthrough_map.schema.json",
+  "version": "0.12.6",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Harnice passthrough map",
   "x-harnice-format": "tsv",

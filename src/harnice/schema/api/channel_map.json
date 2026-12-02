@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.5/src/harnice/schema/api/channel_map.json",
-  "version": "0.12.5",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.6/src/harnice/schema/api/channel_map.json",
+  "version": "0.12.6",
   "title": "Harnice build API: channel_map",
   "description": "Public functions of harnice.lists.channel_map. A build.py calls them as channel_map.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "channel_map",

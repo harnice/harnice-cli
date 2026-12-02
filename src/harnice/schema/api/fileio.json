@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.5/src/harnice/schema/api/fileio.json",
-  "version": "0.12.5",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.6/src/harnice/schema/api/fileio.json",
+  "version": "0.12.6",
   "title": "Harnice build API: fileio",
   "description": "Public functions of harnice.fileio. A build.py calls them as fileio.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "fileio",
