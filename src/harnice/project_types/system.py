@@ -239,6 +239,16 @@ def build():
     # create_instances_from_circuits_list)
     system_utils.export_bom_from_block_diagram()
     system_utils._import_bom_devices(update_instances_file=True)
+
+    # Put the current device and subsystem symbols on the block diagram before
+    # anything reads pin positions or exports a sheet from it.
+    bd_path = fileio.path("block diagram")
+    with open(bd_path, "r", encoding="utf-8") as f:
+        original_svg = f.read()
+    svg_diagram = system_utils.refresh_block_diagram_placed_symbols(original_svg)
+    if svg_diagram != original_svg:
+        fileio.atomic_write_text(bd_path, svg_diagram)
+
     # each device row gets its 3d_translate from the physical view
     system_utils._write_device_3d_positions_to_instances_file()
     code_harnesses.clear()
@@ -273,12 +283,11 @@ def build():
         # Prior derived layers are stripped first. Stroke, spacing, and label
         # size come from svg_utils.trace_overlay_style, which the script may
         # have changed before a PDF copy and then put back.
-        bd_path = fileio.path("block diagram")
         with open(bd_path, "r", encoding="utf-8") as f:
             svg_diagram = f.read()
         original_svg = svg_diagram
-        # Always re-read placed device/subsystem symbols from instance_data so
-        # edits (or device builds that update pins) land in the block diagram this build.
+        # Refresh the placed symbols again, in case the build instructions
+        # changed a symbol file in instance_data.
         svg_diagram = system_utils.refresh_block_diagram_placed_symbols(svg_diagram)
 
         def ensure_system_boundary_rect(svg_text):

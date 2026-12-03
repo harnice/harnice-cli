@@ -131,6 +131,8 @@ Follow the example and the function table in `cad.md`. Then:
 4. `cad.node` for nodes this script owns.
 5. `physical_body.load_body` and `cad.keep_gui_nodes` before
    `cad.save_nodes`, so a pose I set on the page survives the next build.
+   `cad.save_nodes` raises when this script places, changes, or leaves out a
+   node the page owns (`source` `gui`). Ask me who owns it before you change either one.
 6. Call `cad.save_nodes` only when the model has at least one node.
 
 `cad.boolean_subtract` cuts rectangular prisms only. Both bodies are

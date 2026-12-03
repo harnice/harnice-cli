@@ -46,7 +46,8 @@ Otherwise it asks:
 | Answer | What happens |
 | --- | --- |
 | No | Nothing. |
-| Yes | Deletes the worktree folder. The branch is kept, with all its commits, so you can check it out again later. The worktree's projects switch to the main folder, on whatever branch it has. |
+| Yes, and close this project | Deletes the worktree folder and leaves no project open. Offered when the project is open from the worktree. The branch is kept. The project stays in the project list if the main folder has it; otherwise it leaves the list. |
+| Yes, and keep this project open | Deletes the worktree folder. Offered when the project is open from the main folder, where it stays open. The branch is kept, with all its commits, so you can check it out again later. |
 | Yes, and check out the branch in the main folder | Deletes the worktree and checks its branch out in the main folder, so its projects carry on there on the same branch. Every other project in the main folder moves to that branch too. Nothing needs to be pushed. |
 
 ## What harnice will not do

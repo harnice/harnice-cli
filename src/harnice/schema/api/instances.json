@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.6/src/harnice/schema/api/instances.json",
-  "version": "0.12.6",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.7/src/harnice/schema/api/instances.json",
+  "version": "0.12.7",
   "title": "Harnice build API: instances",
   "description": "Public functions of harnice.lists.instances. A build.py calls them as instances.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "instances",

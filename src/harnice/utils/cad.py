@@ -596,8 +596,9 @@ def node(model, uuid, location, alpha=0, beta=0, gamma=0, source="build"):
 def keep_gui_nodes(model, saved):
     """Copy saved gui nodes this run did not place.
 
-    A node already on the model keeps the pose this run gave it. A saved
-    build node this run did not place is left out.
+    A saved build node this run did not place is left out. A saved gui node
+    with the same id as a node this run placed is not copied, and
+    ``save_nodes`` then raises.
     """
     have = {item["id"] for item in model.nodes}
     for item in saved:
@@ -618,10 +619,43 @@ def keep_gui_nodes(model, saved):
 
 
 def save_nodes(model, path):
-    """Write this model's nodes into attributes.json."""
+    """Write this model's nodes into attributes.json.
+
+    A node whose ``source`` is ``"gui"`` in the saved file belongs to the
+    physical model page. The model must hold that node unchanged, which
+    ``keep_gui_nodes`` does. This raises ValueError when the run placed a
+    build node with the same id, or changed or left out the gui node. The
+    saved file is then left as it was.
+    """
     if not model.nodes:
         raise ValueError("no nodes to save")
     from harnice.utils import physical_body
+
+    saved = physical_body.load_body(path)
+    if saved:
+        new_nodes = {}
+        for item in physical_body.normalize_body({"nodes": model.nodes})["nodes"]:
+            new_nodes[item["id"]] = item
+        for old in saved["nodes"]:
+            new = new_nodes.get(old["id"])
+            if old["source"] != "gui" or new == old:
+                continue
+            if new is None:
+                change = "removes it"
+                fix = "Call cad.keep_gui_nodes before cad.save_nodes, or delete the node on the physical model page."
+            elif new["source"] == "build":
+                change = "also places it"
+                fix = (
+                    "Set its source of truth to \"Build instructions\" on the "
+                    "physical model page, or stop placing it in the build instructions."
+                )
+            else:
+                change = "changes it"
+                fix = "Stop changing it in the build instructions."
+            raise ValueError(
+                f"The physical model page owns node {old['id']!r} "
+                f"(source \"gui\" in {path}), and this build {change}. {fix}"
+            )
 
     physical_body.save_nodes(model.nodes, path)
 

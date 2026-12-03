@@ -51,6 +51,37 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-12-02 — branch 1616-node-source-of-truth-dropdown-still-missing-in-device (#1616): a device build cannot overwrite GUI nodes
+
+**Behavior** `cad.save_nodes(model, path)`. It now raises ValueError when the
+script placed a node (`cad.node`) whose id is saved in `attributes.json` with
+`source` `"gui"`. Before, the build silently replaced the pose set on the
+physical model page. The rack macros (`build_rackmount_physical_model`,
+`build_rackmount_enclosure`) call it, so they raise too.
+
+It also raises when the model changes or leaves out a saved `"gui"` node.
+Before, a script without `cad.keep_gui_nodes` silently wiped the nodes set on
+the page. Add this before `cad.save_nodes(model, path)` when it is missing:
+
+```python
+saved = physical_body.load_body(path)
+if saved:
+    cad.keep_gui_nodes(model, saved["nodes"])
+```
+
+When a build stops because it also places a GUI node, ask me who owns it:
+
+- The build instructions: on the device's physical model page, set the node's
+  **Source of truth** to **Build instructions**, then build again.
+- The physical model page: remove that `cad.node` call from the script. A rack
+  macro always places its rack-unit nodes, so those ids stay with the build.
+
+**Behavior** stock harness build instructions. A segment's Source of truth in
+the available network editor is now a dropdown, like a node's. The error for a
+source part segment whose id has a different source of truth now says to set
+it back to "Source part", or rename it. Only the message changed. A `build.py`
+that copied the old message still works.
+
 ### 2026-11-28 — branch 1578-make-refdes-markers-go-away (#1578): harness refdes lives on its segments
 
 A harness's refdes used to live on a hidden red dot on one of its segments,

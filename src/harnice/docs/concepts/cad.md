@@ -139,7 +139,7 @@ Nodes are stored in `fileio.path("attributes")` (`attributes.json`) under `nodes
 }
 ```
 
-`source` is `build` or `gui`. The physical model page shows it and does not edit it.
+`source` is `build` or `gui`. The **Source of truth** dropdown on the physical model page changes it: **GUI** is `gui`, and **Build instructions** is `build`.
 
 - A build starts by removing every saved node whose `source` is `build`. A node whose `source` is `gui` stays, with the same pose.
 - `cad.node` marks that node `build`. The page can select it and cannot move it.
@@ -148,9 +148,9 @@ Nodes are stored in `fileio.path("attributes")` (`attributes.json`) under `nodes
 
 Every `connector_id` on the signals list needs a node with that same id. The build adds a missing one at the origin with `source` `gui`, and that writes `nodes` when the key is absent. A device with no signals-list connectors is left unchanged. The physical model page reads those nodes. It does not add them. Those ids stay tied to the signals list. Other nodes can be added, renamed, and deleted.
 
-The shipped macros that write nodes call `cad.keep_gui_nodes` before `cad.save_nodes`. That copies saved `gui` nodes this run did not place. A node this run placed keeps that pose. A custom script that calls `cad.save_nodes` does the same. A `save_nodes` that skips `keep_gui_nodes` replaces the list, and the page poses are gone.
+The shipped macros that write nodes call `cad.keep_gui_nodes` before `cad.save_nodes`. That copies saved `gui` nodes this run did not place. When this run placed a node with the same id as a saved `gui` node, `cad.save_nodes` raises and the build stops. Set that node to **Build instructions** on the page, or stop placing it in the script. A custom script that calls `cad.save_nodes` calls `cad.keep_gui_nodes` first, the same way. A `save_nodes` that skips `keep_gui_nodes`, or that changes a saved `gui` node, raises too. `attributes.json` is left as it was.
 
-On the device page, **Selection filter** chooses whether a click can select the solid or a node. Select a node this page owns and drag its triad, or type the numbers. Each of those selected nodes has a triad, and dragging one moves every selected node this page owns. A node the last build placed can be selected and has no triad. The properties card edits the id and, for a node this page owns, the pose. An id another node already has is not applied. The field turns red, and a dashed line runs from the top right of the view to that node while the field shows that id. Location source of truth is the text of who placed it. A signals-list connector id cannot be renamed or deleted. **Add node** creates another node at the origin.
+On the device page, **Selection filter** chooses whether a click can select the solid or a node. Select a node this page owns and drag its triad, or type the numbers. Each of those selected nodes has a triad, and dragging one moves every selected node this page owns. A node the build instructions own can be selected and has no triad. For a node this page owns, the properties card edits the id and the pose. An id another node already has is not applied. The field turns red, and a dashed line runs from the top right of the view to that node while the field shows that id. **Source of truth** is a dropdown of who places the node. Pick **GUI** to move it here. Pick **Build instructions** to hand it back: the next build removes it, and the script has to place it again. A signals-list connector the script does not place goes back to the origin. A signals-list connector id cannot be renamed or deleted, and neither can a node the build instructions own. **Add node** creates another node at the origin.
 
 ---
 
@@ -210,7 +210,7 @@ cad.save_nodes(model, fileio.path("attributes"))
 
 `extrude` names the far face `"{uuid}-end"` and each side `"{uuid}-{start}-{end}"` from the sketch edge. `attach_png` and a later `extrude` use those ids. A surface uuid and a vertex name cannot contain a space or `*/`. The sketch is one closed loop of at least three vertices, and every vertex is on that loop.
 
-`cad.save_nodes` raises when the model has no nodes. `cad.save_step` raises when the model has no solid.
+`cad.save_nodes` raises when the model has no nodes, or when it places, changes, or leaves out a node the page owns. `cad.save_step` raises when the model has no solid.
 
 ---
 

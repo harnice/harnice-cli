@@ -102,7 +102,7 @@ for segment in physical_assembly.list_segments(rev_history.info()):
             raise ValueError(
                 f"Segment {existing['segment_id']!r} is already in the available network with source of truth "
                 f"{available_network.source_of_truth(existing)!r}, but the source part also has it. "
-                "Rename it, or delete it from the available network editor."
+                "Set its source of truth back to \"Source part\" in the available network editor, or rename it."
             )
     available["segments"] = kept_segments
     available["segments"].append(segment)

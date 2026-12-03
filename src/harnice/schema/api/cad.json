@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.6/src/harnice/schema/api/cad.json",
-  "version": "0.12.6",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.7/src/harnice/schema/api/cad.json",
+  "version": "0.12.7",
   "title": "Harnice build API: cad",
   "description": "Public functions of harnice.utils.cad. A build.py calls them as cad.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "cad",
@@ -143,7 +143,7 @@
     {
       "id": "cad.keep_gui_nodes",
       "summary": "Copy saved gui nodes this run did not place.",
-      "description": "A node already on the model keeps the pose this run gave it. A saved\nbuild node this run did not place is left out.",
+      "description": "A saved build node this run did not place is left out. A saved gui node\nwith the same id as a node this run placed is not copied, and\n``save_nodes`` then raises.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -159,6 +159,7 @@
     {
       "id": "cad.save_nodes",
       "summary": "Write this model's nodes into attributes.json.",
+      "description": "A node whose ``source`` is ``\"gui\"`` in the saved file belongs to the\nphysical model page. The model must hold that node unchanged, which\n``keep_gui_nodes`` does. This raises ValueError when the run placed a\nbuild node with the same id, or changed or left out the gui node. The\nsaved file is then left as it was.",
       "parameters": {
         "type": "object",
         "properties": {
