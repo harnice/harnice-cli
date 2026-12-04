@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.7/src/harnice/schema/api/circuits_list.json",
-  "version": "0.12.7",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.8/src/harnice/schema/api/circuits_list.json",
+  "version": "0.12.8",
   "title": "Harnice build API: circuits_list",
   "description": "Public functions of harnice.lists.circuits_list. A build.py calls them as circuits_list.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "circuits_list",

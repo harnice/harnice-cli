@@ -345,6 +345,7 @@ if generate_outputs:
 
     # Orthographic drawing of the physical assembly. One view per call.
     # scale is the drawing scale. lineweight is the sheet stroke in px.
+    # bom_bubbles=True draws each device's BOM line number beside its name.
     build_utils.run_macro(
         "physical_model_drawing",
         "macros/system_artifacts",
@@ -354,6 +355,7 @@ if generate_outputs:
         lineweight=1,
         hidden_instances=[],
         orientation="front",
+        bom_bubbles=True,
     )
 
     # Example of how to edit the trace layouts for various outputs. Copy and paste

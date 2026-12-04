@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.7/src/harnice/schema/api/cli.json",
-  "version": "0.12.7",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.8/src/harnice/schema/api/cli.json",
+  "version": "0.12.8",
   "title": "Harnice build API: cli",
   "description": "Public functions of harnice.cli. A build.py calls them as cli.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "cli",

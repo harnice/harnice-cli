@@ -51,6 +51,23 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-12-03 — #1625: BOM bubbles on the physical drawing
+
+**Added** `bom_bubbles` argument on the `physical_model_drawing` macro. It
+draws each device's BOM line number in a circle beside its name.
+
+**Behavior** `physical_model_drawing`. `bom_bubbles` defaults to `True`, so an
+existing call now draws bubbles.
+
+- To keep a drawing without bubbles, add `bom_bubbles=False` to its
+  `build_utils.run_macro` call.
+- To get bubbles, `instances.assign_bom_line_numbers()` must run before the
+  call. An older `build.py` may assign the numbers after the drawing. Move the
+  loop that marks `bom_line_number` and the assignment up together. Until
+  then, the build prints a warning and draws no bubbles.
+
+The stock system build instructions pass `bom_bubbles=True`.
+
 ### 2026-12-02 — branch 1616-node-source-of-truth-dropdown-still-missing-in-device (#1616): a device build cannot overwrite GUI nodes
 
 **Behavior** `cad.save_nodes(model, path)`. It now raises ValueError when the

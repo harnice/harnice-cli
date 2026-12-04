@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.7/src/harnice/schema/data/channel_map.schema.json",
-  "version": "0.12.7",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.8/src/harnice/schema/data/channel_map.schema.json",
+  "version": "0.12.8",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Harnice channel map",
   "x-harnice-format": "tsv",

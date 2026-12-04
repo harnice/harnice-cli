@@ -14,6 +14,9 @@ chassis back, uses the rectangle of the solid on that side: the 17 inch
 panel between the ears. The PDF export embeds those links; this module
 leaves them as paths.
 
+With ``bom_bubbles``, a device's BOM line number is drawn in a circle just
+left of its name, in the same layer as the name. Nearer faces paint over both.
+
 ``orientation`` is a face name or a viewport rotation. ``(0, 0, 0)`` is the
 front view: look along +Y, +X to the right, +Z up. A dict or a 3-number
 sequence is ``alpha``, ``beta``, ``gamma`` in degrees,
@@ -52,6 +55,12 @@ _FLUSH_STEP_MM = 0.05
 _SAMPLES = 10
 _HOLE_DEPTH = 0.25
 _HOLE_MIN_MM = 1.0
+
+# Size on the sheet, in px. The bubble matches the one in the BOM table.
+_LABEL_FONT = 12.0
+_BUBBLE_RADIUS = 8.5
+_BUBBLE_FONT = 8.0
+_BUBBLE_GAP = 3.0
 
 # Every surface is filled with this before its photo is drawn.
 _SURFACE_FILL = "#EEEEEE"
@@ -206,6 +215,8 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
     Each device is ``{"refdes", "shape", "photos"}``. ``shape`` is an
     OpenCascade solid in millimetres. Each photo is ``href``, ``normal``,
     ``tl``, ``tr``, ``bl``, and ``width`` / ``height`` in millimetres.
+    A device with a non-empty ``bom_line_number`` gets a BOM bubble beside its
+    refdes.
     """
 
     def _xml_text(value):
@@ -540,6 +551,7 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
             continue
         prepared.append({
             "refdes": device.get("refdes") or "",
+            "bom_line_number": str(device.get("bom_line_number") or ""),
             "shape": _unify(shape),
             "photos": list(device.get("photos") or []),
         })
@@ -554,11 +566,26 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
         label_at = _label_point(device["shape"], right, up)
         if label_at is not None:
             paint.append(("label", (device["refdes"], label_at)))
+            if device["bom_line_number"]:
+                # 0.7 em is a wide average for capitals and digits in Helvetica.
+                half_name = 0.7 * _LABEL_FONT * len(device["refdes"]) / 2.0
+                offset = (half_name + _BUBBLE_GAP + _BUBBLE_RADIUS) / factor
+                bubble_at = (label_at[0] - offset, label_at[1])
+                paint.append((
+                    "bubble", (device["refdes"], device["bom_line_number"], bubble_at)
+                ))
 
     points = [point for line in polylines for point in line]
     for kind, item in paint:
         if kind == "label":
             points.append(item[1])
+            continue
+        if kind == "bubble":
+            # Keep the whole circle on the page.
+            x, y = item[2]
+            reach = (_BUBBLE_RADIUS + 0.5) / factor
+            points.append((x - reach, y - reach))
+            points.append((x + reach, y + reach))
             continue
         for key in ("tl", "tr", "bl"):
             points.append(_project(item[key], right, up))
@@ -577,6 +604,10 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
         if kind == "label":
             name, point = item
             shifted.append(("label", name, shift(point)))
+            continue
+        if kind == "bubble":
+            name, number, point = item
+            shifted.append(("bubble", name, number, shift(point)))
             continue
         shifted.append((
             "photo",
@@ -597,7 +628,7 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
         page_w = page_h = 1000.0
 
     stroke = weight / factor
-    font = 12.0 / factor
+    font = _LABEL_FONT / factor
     lines = [
         '<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
         (
@@ -638,6 +669,23 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
                 f'transform="matrix({matrix})" preserveAspectRatio="none"/>'
             )
             continue
+        if entry[0] == "bubble":
+            _kind, name, number, point = entry
+            lines.append(f'        <g id="{_xml_attr(name)}-bom-bubble">')
+            lines.append(
+                f'          <circle cx="{_num(point[0])}" cy="{_num(point[1])}" '
+                f'r="{_num(_BUBBLE_RADIUS / factor)}" fill="#FFFFFF" stroke="#000000" '
+                f'stroke-width="{_num(1.0 / factor)}"/>'
+            )
+            lines.append(
+                f'          <text x="{_num(point[0])}" y="{_num(point[1])}" '
+                f'font-size="{_num(_BUBBLE_FONT / factor)}px" '
+                f'font-family="Helvetica, Arial, sans-serif" '
+                f'fill="#000000" text-anchor="middle" dominant-baseline="middle">'
+                f"{_xml_text(number)}</text>"
+            )
+            lines.append("        </g>")
+            continue
         _kind, name, point = entry
         lines.append(
             f'        <text id="{_xml_attr(name)}-label" x="{_num(point[0])}" y="{_num(point[1])}" '
@@ -663,9 +711,19 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
 
 
 def render_system_drawing(
-    artifact_id, scale=1, orientation="front", hidden_instances=None, lineweight=1
+    artifact_id,
+    scale=1,
+    orientation="front",
+    hidden_instances=None,
+    lineweight=1,
+    bom_bubbles=True,
 ):
-    """Master SVG of the open system's physical model."""
+    """Master SVG of the open system's physical model.
+
+    ``bom_bubbles=True`` draws each device's ``bom_line_number`` from the
+    instances file beside its name. A device without a number gets no bubble.
+    When no instance has a number, it prints a warning and draws no bubbles.
+    """
 
     def load_devices(hidden_instances=None):
         """Posed device solids and face photos from the open system's physical model."""
@@ -768,7 +826,34 @@ def render_system_drawing(
 
     if not str(artifact_id or "").strip():
         raise ValueError("artifact_id is required")
+    if not isinstance(bom_bubbles, bool):
+        raise ValueError("bom_bubbles must be True or False")
+    line_numbers = {}
+    if bom_bubbles:
+        from harnice import cli
+        from harnice.lists import instances
+
+        for instance in instances.read():
+            number = str(instance.get("bom_line_number") or "").strip()
+            if not number:
+                continue
+            if not number.isdigit():
+                raise ValueError(
+                    f"Instance {instance.get('instance_name')} has bom_line_number "
+                    f"'{number}'. Call instances.assign_bom_line_numbers() before "
+                    "drawing BOM bubbles."
+                )
+            line_numbers[instance.get("instance_name")] = number
+        if not line_numbers:
+            cli.warn(
+                f"{artifact_id} has no BOM bubbles because no "
+                "instance has a bom_line_number yet. Call "
+                "instances.assign_bom_line_numbers() before this drawing, or set "
+                "bom_bubbles=False."
+            )
     devices = load_devices(hidden_instances)
+    for device in devices:
+        device["bom_line_number"] = line_numbers.get(device["refdes"], "")
     return render_svg(
         artifact_id,
         devices,

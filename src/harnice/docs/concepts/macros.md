@@ -551,10 +551,11 @@ A face photo that faces the camera is an SVG `<image>` link to the PNG already s
 - `lineweight` — stroke thickness on the sheet, in px. `1` is the default. It stays that thick when `scale` changes.
 - `hidden_instances` — device names to omit. A list, or one name.
 - `orientation` — `front`, `back`, `left`, `right`, `top`, or `bottom`, or the viewport as `alpha`, `beta`, `gamma` (a dict or a 3-number list). `(0, 0, 0)` is the front view: look along +Y, with +X to the right and +Z up. The rotation is `R = Rx(α) · Ry(β) · Rz(γ)`, the same convention as a device pose. Named views look straight at that face, with the photo upright the way the physical-model viewer shows it.
+- `bom_bubbles` — `True` draws each device's `bom_line_number` in a circle just left of its name, the same size as the bubble in the BOM table at any `scale`. Default `True`. Call `instances.assign_bom_line_numbers()` before this macro; with no line numbers assigned it prints a warning and draws no bubbles. A device without a line number gets no bubble. A bubble is layered with its device's name: nearer bodies paint over both, and any part that sticks out past the nearer body still shows.
 
 **Writes:** `{artifact_id}-master.svg`.
 
-Default system build calls it once (`artifact_id="physical-1"`, `scale=1`, `lineweight=1`, `orientation="front"`), before `pdf_generator`.
+Default system build calls it once (`artifact_id="physical-1"`, `scale=1`, `lineweight=1`, `orientation="front"`, `bom_bubbles=True`), before `pdf_generator`.
 
 ### Device body macros
 
