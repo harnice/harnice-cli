@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.8/src/harnice/schema/api/available_network.json",
-  "version": "0.12.8",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.9/src/harnice/schema/api/available_network.json",
+  "version": "0.12.9",
   "title": "Harnice build API: available_network",
   "description": "Public functions of harnice.lists.available_network. A build.py calls them as available_network.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "available_network",

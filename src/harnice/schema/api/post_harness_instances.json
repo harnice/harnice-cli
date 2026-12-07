@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.8/src/harnice/schema/api/post_harness_instances.json",
-  "version": "0.12.8",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.9/src/harnice/schema/api/post_harness_instances.json",
+  "version": "0.12.9",
   "title": "Harnice build API: post_harness_instances",
   "description": "Public functions of harnice.lists.post_harness_instances. A build.py calls them as post_harness_instances.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "post_harness_instances",

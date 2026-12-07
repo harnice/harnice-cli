@@ -108,69 +108,10 @@ def build():
         "  </g>",
         f'  <g id="{group_name}-contents-end">',
         "  </g>",
+        "</svg>",
     ]
-
-    # === Output csys locations ===
-    lines.append('  <g id="output csys locations">')
-
-    arrow_len = 24
-    dot_radius = 4
-    arrow_size = 6
-
-    for csys_name, csys in csys_children.items():
-        try:
-            x = float(csys.get("x", 0)) * 96
-            y = float(csys.get("y", 0)) * 96
-
-            angle_deg = float(csys.get("angle", 0))
-            distance_in = float(csys.get("distance", 0))
-            angle_rad = math.radians(angle_deg)
-            dist_px = distance_in * 96
-            x += dist_px * math.cos(angle_rad)
-            y += dist_px * math.sin(angle_rad)
-
-            rotation_deg = float(csys.get("rotation", 0))
-            rotation_rad = math.radians(rotation_deg)
-            cos_r, sin_r = math.cos(rotation_rad), math.sin(rotation_rad)
-
-            dx_x, dy_x = arrow_len * cos_r, arrow_len * sin_r
-            dx_y, dy_y = -arrow_len * sin_r, arrow_len * cos_r
-
-            lines.append(f'    <g id="{csys_name}">')
-            lines.append(
-                f'      <circle cx="{x:.2f}" cy="{-y:.2f}" r="{dot_radius}" fill="black"/>'
-            )
-
-            def draw_arrow(x1, y1, dx, dy, color):
-                x2, y2 = x1 + dx, y1 + dy
-                lines.append(
-                    f'      <line x1="{x1:.2f}" y1="{-y1:.2f}" '
-                    f'x2="{x2:.2f}" y2="{-y2:.2f}" stroke="{color}" stroke-width="2"/>'
-                )
-                length = math.hypot(dx, dy)
-                if length == 0:
-                    return
-                ux, uy = dx / length, dy / length
-                px, py = -uy, ux
-                base_x = x2 - ux * arrow_size
-                base_y = y2 - uy * arrow_size
-                tip = (x2, y2)
-                left = (base_x + px * (arrow_size / 2), base_y + py * (arrow_size / 2))
-                right = (base_x - px * (arrow_size / 2), base_y - py * (arrow_size / 2))
-                lines.append(
-                    f'      <polygon points="{tip[0]:.2f},{-tip[1]:.2f} '
-                    f'{left[0]:.2f},{-left[1]:.2f} {right[0]:.2f},{-right[1]:.2f}" fill="{color}"/>'
-                )
-
-            draw_arrow(x, y, dx_x, dy_x, "red")
-            draw_arrow(x, y, dx_y, dy_y, "green")
-            lines.append("    </g>")
-
-        except Exception as e:
-            cli.warn(f"Failed to draw csys {csys_name}: {e}")
-
-    lines.append("  </g>")
-    lines.append("</svg>")
+    # Output csys markers are not written here. The console draws them from
+    # csys_children in attributes.json, so they show without a rebuild.
 
     with open(temp_svg_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

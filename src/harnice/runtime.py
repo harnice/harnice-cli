@@ -335,3 +335,29 @@ def user_data_dir():
     if override:
         return Path(override)
     return source_checkout_root()
+
+
+def user_packages_dir():
+    """Folder of extra Python packages the user installed from the console.
+
+    ``packages`` inside the OS app-data folder. Harnice adds it to the end of
+    ``sys.path`` at startup, so the app and build scripts can import what is
+    in it, and Harnice's own copy of a package always wins. Not created here.
+    """
+    return os_app_data_dir() / "packages"
+
+
+def extra_package_dirs():
+    """Folders of the user's own packages, picked on the console's Packages page.
+
+    Read from ``package_folders.txt`` in the OS app-data folder, one path
+    per line. Harnice adds each one to its import path after
+    ``user_packages_dir()``. Blank lines are skipped. Folders that no
+    longer exist are kept, so the page can show them as missing.
+    """
+    path = os_app_data_dir() / "package_folders.txt"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    return [Path(line.strip()) for line in text.splitlines() if line.strip()]

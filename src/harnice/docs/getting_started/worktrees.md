@@ -23,19 +23,27 @@ If a build needs a referenced project's branch, check that branch out in the mai
 harnice: S100 rev1 is also in worktree fix-connectors; this build used the main folder's copy (branch main). Delete the fix-connectors worktree and check out fix-connectors in the main folder to build against it.
 ```
 
-## Opening or starting a project in a worktree
+## Opening or starting a project on another branch
 
-Right-click **Open project…** or **New project…** in the Projects panel:
+Right-click **Open project…** or **New project…** in the Projects panel. Each item opens a list of repositories and their branches, newest first.
 
-- **Open project in a new worktree…** asks for a branch name first. Harnice makes a worktree for that branch: a new branch from the main folder's branch, or the branch itself when it already exists. The folder picker then opens at that worktree's root, with every folder checked out so you can pick any project. Once you pick one, the worktree keeps only that project, and it opens from there. Cancel the picker and the new worktree is removed, along with the branch if Harnice made it. A branch that already has a worktree is used as it is, and the project you pick joins the projects already in it.
-- **New project in a new worktree…** opens the New project form with a branch name (it starts as the part number). Harnice makes that branch from the main folder's branch, puts a worktree for it in app data, and creates the project there. The main folder is not changed. If the project cannot be created, the new worktree and branch are removed again.
+- **Open project already existing on another branch into a worktree** makes a worktree for the branch you pick, then opens the folder picker there. The main folder stays on its branch. First it asks for one folder to check out; leave it blank for the whole repository. Cancel the picker and the new worktree is removed. A branch that already has a worktree is used as it is.
+- **Open project already existing on another branch into the main folder** checks the branch out in the main folder, then opens the folder picker there. Every other project in the main folder moves to that branch too. Cancel the picker and the main folder goes back to the branch it had. If uncommitted changes are in the way, git refuses and nothing changes. A branch that already has a worktree can be opened from that worktree instead.
+- **New project on an existing branch into a worktree** does the same as the first item, with the New project form in place of the folder picker.
 
-Below those, each menu lists the branch worktrees that already exist in the open project's repository:
+The worktree items also have **+ New branch from here**, which makes a branch from the main folder's branch.
 
-- **Open project in the `<branch>` worktree…** opens the project you pick and moves it into that worktree, next to the projects already there. A project from a different repository stays open from its folder.
-- **New project in the `<branch>` worktree…** opens the New project form without a branch name. Pick the parent folder in that worktree or in the main folder. Harnice adds the new project's folder to that worktree and creates the project there, on that branch. The main folder is not changed. If the project cannot be created, its folder is taken back out of the worktree, which stays as it was.
+### A harness for a position in a system
 
-The folder picker for **Open project…** and **New project…** starts in the library root of the last project you selected, in the main folder. After an **…in the `<branch>` worktree…** item, it starts in that worktree's root folder instead.
+Right-click the harness buttons in a system's block diagram for the same branch list:
+
+- **Design a new harness on a branch in the main worktree** checks the branch out in the main folder, then opens the New project form there.
+- **Design a new harness on a branch in a worktree** creates the harness in the branch's worktree. The harness joins the project list, open from the worktree, and **Open design…** opens that copy.
+- **Load an existing design from a branch in the main worktree** checks the branch out in the main folder, then opens the folder picker there. Designs cannot be loaded from a worktree.
+
+The system stays open and the position gets the harness's part number. When the system is in the main folder that switches, it shows that branch's copy; a branch that does not have the system is refused. Cancel the form or the picker and the main folder goes back to the branch it had. A system build reads harnesses from the main folder, so leave **Design exists** off for a harness in a worktree until it is on the main folder's branch.
+
+The folder picker for **Open project…** and **New project…** starts in the library root of the last project you selected, in the main folder. After a **…into a worktree** item, it starts in that worktree's root folder instead.
 
 ## Deleting a worktree
 
@@ -58,6 +66,7 @@ Git checks a branch out in one place at a time, and harnice keeps your work safe
 | --- | --- |
 | Check out, in the main folder, a branch a worktree is using | Refused. A popup names the projects in that worktree and offers to delete that worktree and check the branch out here, or to move this project into it. |
 | Move a project to the branch the main folder has | Refused. A popup offers **Switch to Main folder**, or to check out the repository's default branch (e.g. `main`) in the main folder and put this project in a worktree for its branch. The second needs the project committed; if the worktree cannot be made, the main folder goes back to the branch it had. Other projects in the main folder move to the default branch. |
+| Move a project to a branch that does not have it | Refused. A worktree only gets what is committed. Commit the project first, then make a new branch, or pick a branch that has it. |
 | Move a project out of a worktree with uncommitted changes | Refused, listing the files. Commit or stash first. |
 | Delete a worktree with uncommitted changes | Refused, listing the files, with an offer to commit. |
 | Check a branch out in the main folder while the main folder has changes it would overwrite | Git refuses, and the worktree is left exactly as it was. |

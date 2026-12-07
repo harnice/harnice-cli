@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.8/src/harnice/schema/api/chosen_network.json",
-  "version": "0.12.8",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.9/src/harnice/schema/api/chosen_network.json",
+  "version": "0.12.9",
   "title": "Harnice build API: chosen_network",
   "description": "Public functions of harnice.lists.chosen_network. A build.py calls them as chosen_network.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "chosen_network",

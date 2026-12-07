@@ -96,9 +96,47 @@ favicon = [
 
 def main():
     sys.excepthook = _excepthook
-    from harnice.runtime import apply_source_checkout_env
+    import site
+
+    from harnice.runtime import (
+        apply_source_checkout_env,
+        extra_package_dirs,
+        user_packages_dir,
+    )
 
     apply_source_checkout_env()
+    # Packages the user installed from the console's Packages page, then
+    # the user's own package folders picked there. addsitedir also follows
+    # .pth files, which editable installs (pip install -e) rely on.
+    sys.path.append(str(user_packages_dir()))
+    for folder in extra_package_dirs():
+        if folder.is_dir():
+            site.addsitedir(str(folder))
+
+    if len(sys.argv) >= 2 and sys.argv[1] == "--pip":
+        # The app has no Python of its own to run pip with, so the console
+        # runs pip through Harnice. Harnice ships with pip for this.
+        from pathlib import Path
+
+        from pip._internal.cli.main import main as pip_main
+        from pip._internal.metadata.importlib import _compat, _envs
+
+        # In the compiled app, Nuitka describes each bundled package with
+        # its own Distribution class, whose _path is a str. pip reads _path
+        # expecting a Path and crashes on .name, so hand it a Path.
+        def info_location(dist):
+            path = getattr(dist, "_path", None)
+            return Path(path) if isinstance(path, str) else path
+
+        _compat.get_info_location = info_location
+        _envs.get_info_location = info_location
+
+        # The console prints pip's output as it arrives through a pipe,
+        # which Python would otherwise hold back in large blocks.
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(line_buffering=True)
+        sys.exit(pip_main(sys.argv[2:]))
     if len(sys.argv) >= 2 and sys.argv[1] == "--docs":
         _print_docs_dir()
         return
