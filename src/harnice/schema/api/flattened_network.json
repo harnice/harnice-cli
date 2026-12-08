@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.9/src/harnice/schema/api/flattened_network.json",
-  "version": "0.12.9",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.10/src/harnice/schema/api/flattened_network.json",
+  "version": "0.12.10",
   "title": "Harnice build API: flattened_network",
   "description": "Public functions of harnice.lists.flattened_network. A build.py calls them as flattened_network.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "flattened_network",

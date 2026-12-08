@@ -432,6 +432,69 @@ for recommendation in cable_recommendations:
 cable_utils.map_cables_and_conductors_to_segments()
 
 # ===========================================================================
+#                  ADD FERRULES TO FLYING LEADS
+# ===========================================================================
+# This runs after cables are assigned. A ferrule's size depends on the AWG of
+# the conductor it crimps onto, and an assigned conductor gets its AWG from
+# its cable.
+#
+# A flying leads connector is a harness connector whose mpn is "flying leads"
+# (see "describe a connector as flying leads" in the Flying leads ribbon
+# menu). Every conductor end at one of its cavities gets a ferrule named
+# "<cavity>.ferrule", sized from cable_utils.conductor_gauge. To skip
+# ferrules, set add_ferrules_to_flying_leads to False.
+add_ferrules_to_flying_leads = True
+ferrule_mpn_by_awg = {
+    "22": "FERRULE-22AWG-FFFFFF",
+    "20": "FERRULE-20AWG-808080",
+    "18": "FERRULE-18AWG-FF0000",
+    "16": "FERRULE-16AWG-000000",
+    "14": "FERRULE-14AWG-0000FF",
+    "12": "FERRULE-12AWG-808080",
+    "10": "FERRULE-10AWG-FFFF00",
+    "7": "FERRULE-7AWG-FF0000",
+}
+if add_ferrules_to_flying_leads:
+    instance_rows = instances.read()
+
+    flying_lead_groups = []
+    for instance in instance_rows:
+        if instance.get("item_type") == "harness_connector" and instance.get("mpn") == "flying leads":
+            flying_lead_groups.append(instance.get("connector_group"))
+
+    for conductor in instance_rows:
+        if conductor.get("item_type") != "conductor":
+            continue
+        for cavity in [conductor.get("node_at_end_a"), conductor.get("node_at_end_b")]:
+            on_flying_leads = False
+            for group in flying_lead_groups:
+                if str(cavity).startswith(f"{group}."):
+                    on_flying_leads = True
+            if not on_flying_leads:
+                continue
+
+            gauge = cable_utils.conductor_gauge(conductor, instance_rows)
+            if gauge not in ferrule_mpn_by_awg:
+                cli.warn(
+                    f"No ferrule for {cavity}: conductor "
+                    f"{conductor.get('instance_name')} has gauge {gauge!r}"
+                )
+                continue
+
+            ferrule = {
+                "instance_name": f"{cavity}.ferrule",
+                "item_type": "terminal",
+                "mpn": ferrule_mpn_by_awg[gauge],
+                "lib_repo": "https://github.com/harnice/harnice-general-library",
+                "lib_subpath": "parts/generic_ferrules/",
+                "parent_csys_instance_name": cavity,
+                "parent_csys_outputcsys_name": "flying_lead_end",
+                "bom_line_number": True,
+            }
+            instances.new_instance(ferrule["instance_name"], ferrule)
+            library_utils.pull(ferrule)
+
+# ===========================================================================
 #                  CALCULATE SEGMENT BUNDLE DIAMETERS
 # ===========================================================================
 for instance in instances.read():

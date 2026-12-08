@@ -118,6 +118,17 @@ def main():
         # runs pip through Harnice. Harnice ships with pip for this.
         from pathlib import Path
 
+        import pip._vendor.distlib
+        from pip._vendor.distlib import resources
+
+        # On Windows, pip's distlib looks up its .exe launchers by asking a
+        # table of module loaders where its package files are. Nuitka's loader
+        # is not in that table, so pip fails before installing anything. The
+        # plain file finder works, since the files sit next to the module.
+        loader = pip._vendor.distlib.__loader__
+        if type(loader) not in resources._finder_registry:
+            resources.register_finder(loader, resources.ResourceFinder)
+
         from pip._internal.cli.main import main as pip_main
         from pip._internal.metadata.importlib import _compat, _envs
 

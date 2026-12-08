@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.9/src/harnice/schema/data/flattened_network.schema.json",
-  "version": "0.12.9",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.10/src/harnice/schema/data/flattened_network.schema.json",
+  "version": "0.12.10",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Harnice flattened network",
   "x-harnice-format": "csv",

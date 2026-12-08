@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.9/src/harnice/schema/project_layout.json",
-  "version": "0.12.9",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.10/src/harnice/schema/project_layout.json",
+  "version": "0.12.10",
   "title": "Harnice project layout",
   "description": "The files in a revision folder for each project type. A string is a file and its key for fileio.path(key). A dict is a folder; its key is the key for fileio.dirpath(key).",
   "project_types": {

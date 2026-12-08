@@ -51,6 +51,22 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-12-07 — branch 1633-ferrules-on-flying-leads-should-gather-cable-awg-automatically: ferrules on flying leads
+
+**Added** a new section, "ADD FERRULES TO FLYING LEADS", in the default
+harness build instructions, right after
+`cable_utils.map_cables_and_conductors_to_segments()`. It runs after cables
+are assigned because a ferrule's size depends on the conductor's AWG. Every
+conductor end at a harness connector whose mpn is `"flying leads"` gets a
+`terminal` instance named `"<cavity>.ferrule"`, picked by
+`cable_utils.conductor_gauge` from `ferrule_mpn_by_awg`.
+
+To get this in an older harness `build.py`, copy that section from
+`src/harnice/defaults/harness_default_build_instructions.py` into the same
+spot. If the script already adds terminals to those flying leads, set
+`add_ferrules_to_flying_leads = False` or remove the old terminal loop, so a
+cavity does not get both.
+
 ### 2026-12-03 — #1625: BOM bubbles on the physical drawing
 
 **Added** `bom_bubbles` argument on the `physical_model_drawing` macro. It
