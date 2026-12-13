@@ -1,7 +1,8 @@
-"""A small CAD model for a device body.
+"""A small CAD model for a device body or a part family's parts.
 
 Distances are inches. ``new`` starts a model. ``sketch``, ``extrude``,
-``attach_png``, and ``node`` change that model. ``save_step`` writes the
+``revolve``, ``prism``, ``sweep``, ``attach_png``, and ``node`` change
+that model. ``save_step`` writes the
 solid. ``save_nodes`` writes the nodes. ``import_step`` only copies
 a file; it does not build a model, and images are not attached to an imported
 file.
@@ -293,6 +294,82 @@ def extrude(model, uuid, distance):
             "png": None,
             "orientation": None,
         }
+    return Body(model, triangles)
+
+
+def revolve(model: Model, stations: list) -> Body:
+    """Make a round solid by spinning ``(x, radius)`` stations about the X axis.
+
+    Use it for round parts: connectors, backshells, plugs. Stations run in
+    order along +X. ``part_drawing.revolve`` takes the same stations, so the
+    drawing and the STEP match.
+
+    **Args:**
+    - `model` (Model): From ``new``.
+    - `stations` (list): ``(x, radius)`` pairs, inches. At least two. Every radius greater than zero.
+
+    **Returns:**
+    - `Body`: The new solid, also added to the model.
+    """
+    from harnice.utils import step_utils
+
+    stations = [(float(x), float(r)) for x, r in stations]
+    triangles = step_utils.revolution_triangles(stations)
+    model.solids.append(triangles)
+    return Body(model, triangles)
+
+
+def prism(model: Model, x0: float, x1: float, profile: list) -> Body:
+    """Make a solid from a ``(y, z)`` outline, extruded from ``x0`` to ``x1``.
+
+    Use it for rectangular parts and features along the X axis: a D-sub
+    shell, a flange, a latch. ``extrude`` always starts at the origin; this
+    one starts at ``x0``.
+
+    **Args:**
+    - `model` (Model): From ``new``.
+    - `x0` (float): Where the solid starts along X, inches.
+    - `x1` (float): Where the solid ends along X, inches. Greater than ``x0``.
+    - `profile` (list): At least three ``(y, z)`` corners, inches, as seen looking along X.
+
+    **Returns:**
+    - `Body`: The new solid, also added to the model.
+    """
+    from harnice.utils import step_utils
+
+    if not float(x1) > float(x0):
+        raise ValueError(f"prism needs x0 < x1, got {x0} and {x1}")
+    profile = [(float(y), float(z)) for y, z in profile]
+    triangles = step_utils.prism_segments_triangles([(float(x0), float(x1), profile)])
+    model.solids.append(triangles)
+    return Body(model, triangles)
+
+
+def sweep(model: Model, points: list, radii: list) -> Body:
+    """Make a round tube that follows ``points``, with a radius at each point.
+
+    Use it for an angled backshell or any round body that bends. A sharp
+    bend pinches; put two or three points around a bend. Keep the bend
+    radius larger than the tube radius, or the inside of the bend folds
+    over itself.
+    ``part_drawing.sweep`` takes the same points and radii.
+
+    **Args:**
+    - `model` (Model): From ``new``.
+    - `points` (list): Centerline points, ``(x, y, z)`` or ``(x, y)`` inches. At least two.
+    - `radii` (list): Radius at each point, inches. Same length as ``points``.
+
+    **Returns:**
+    - `Body`: The new solid, also added to the model.
+    """
+    from harnice.utils import step_utils
+
+    centers = []
+    for point in points:
+        z = float(point[2]) if len(point) == 3 else 0.0
+        centers.append((float(point[0]), float(point[1]), z))
+    triangles = step_utils.sweep_triangles(centers, [float(r) for r in radii])
+    model.solids.append(triangles)
     return Body(model, triangles)
 
 

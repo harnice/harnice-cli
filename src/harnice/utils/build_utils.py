@@ -7,7 +7,7 @@ import os
 from harnice import fileio, state
 from harnice import build_sandbox
 from harnice.lists import library_history
-from harnice.utils import library_utils
+from harnice.utils import library_utils, pdf_drawings_utils
 
 
 
@@ -84,6 +84,18 @@ def run_macro(
     script_path = os.path.join(
         fileio.dirpath(None, base_directory=base_directory), f"{macro_part_number}.py"
     )
+
+    # A PDF page's drawing file is named after its position and name. Move each
+    # one to its new name so renaming or reordering pages keeps the drawings.
+    if macro_part_number == "pdf_generator" and isinstance(
+        kwargs.get("page_setup"), dict
+    ):
+        pdf_drawings_utils.carry_over_page_svgs(
+            os.path.join(
+                fileio.dirpath(None, base_directory=base_directory), "page_svgs"
+            ),
+            pdf_drawings_utils.normalize_page_setup(kwargs["page_setup"])["pages"],
+        )
 
     # always pass the basics, but let kwargs override/extend
     init_globals = {

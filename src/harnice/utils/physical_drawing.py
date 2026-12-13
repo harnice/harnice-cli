@@ -28,6 +28,7 @@ the way the viewer shows it.
 import math
 import os
 
+from harnice.utils import svg_utils
 from harnice.utils.bundle_network_utils import _rotate3, _zyx_rotation_matrix
 
 PX_PER_INCH = 96.0
@@ -57,9 +58,9 @@ _HOLE_DEPTH = 0.25
 _HOLE_MIN_MM = 1.0
 
 # Size on the sheet, in px. The bubble matches the one in the BOM table.
-_LABEL_FONT = 12.0
+_LABEL_FONT = svg_utils.TEXT_SIZE_PX
 _BUBBLE_RADIUS = 8.5
-_BUBBLE_FONT = 8.0
+_BUBBLE_FONT = svg_utils.TEXT_SIZE_PX
 _BUBBLE_GAP = 3.0
 
 # Every surface is filled with this before its photo is drawn.

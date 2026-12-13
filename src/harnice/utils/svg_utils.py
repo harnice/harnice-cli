@@ -6,18 +6,23 @@ from harnice import cli
 from harnice.utils import appearance
 
 
+# Printed text sizes in px on a 96 dpi sheet (1 pt = 96 / 72 px). Every text a
+# drawing puts on a PDF at its default scale uses one of these two sizes.
+TEXT_SIZE_PX = 8 * 96 / 72  # 8 pt
+TRACE_LABEL_SIZE_PX = 4 * 96 / 72  # 4 pt, printed trace overlay labels
+
 # Defaults for harness Analyze overlays and system block-diagram traces.
 # ``trace_overlay_style`` starts as a copy of this at each build. A script
 # writes that object; ``regenerate_trace_overlays`` writes it and redraws.
 # Trace thickness is in inches (``draw_styled_path`` multiplies by 96). The
 # other lengths are SVG user units in the same space as the network.
 TRACE_OVERLAY_STYLE = {
-    "label_font_size": 0.5,
+    "label_font_size": TRACE_LABEL_SIZE_PX,
     "segment_spacing": 1.5,
     "stroke_width": 0.5 / 96,
     "min_label_segment_length": None,
-    # Harness trace labels on a system block diagram. None sizes them to the
-    # harness junction dots (two harness trace widths tall).
+    # Harness trace labels on a system block diagram. None makes their boxes
+    # two harness trace widths tall.
     "harness_label_font_size": None,
     "network_segment_stroke_width": 1.8,
     "network_segment_font_size": 11,
@@ -127,11 +132,11 @@ svg_utils.regenerate_trace_overlays(
         # A key left at its default keeps that sheet's existing number.
         # This call also redraws the overlays now. After the script they are drawn
         # again with whatever is still set.
-        "label_font_size": 0.5,  # SVG user units
+        "label_font_size": 4 * 96 / 72,  # 4 pt printed, SVG user units
         "segment_spacing": 1.5,  # gap between parallel traces, network units
         "stroke_width": 0.5 / 96,  # inches
         "min_label_segment_length": None,  # None sizes this from the network span
-        "harness_label_font_size": None,  # None matches the harness junction dots
+        "harness_label_font_size": None,  # None: boxes two harness trace widths tall
         # Harness Analyze skeleton. A system block diagram ignores these.
         "network_segment_stroke_width": 1.8,
         "network_segment_font_size": 11,
@@ -165,17 +170,17 @@ def regenerate_trace_overlays(style=None):
     keep their current values. ``None`` restores a key's default, except
     ``min_label_segment_length``, where ``None`` means the length is chosen
     from the network span, and ``harness_label_font_size``, where ``None``
-    sizes harness labels to their junction dots. The ribbon inserts this call with every key filled
+    makes harness label boxes two harness trace widths tall. The ribbon inserts this call with every key filled
     in. ``dict(svg_utils.trace_overlay_style)`` is the current style;
     ``dict(svg_utils.TRACE_OVERLAY_STYLE)`` is the starting point.
 
     **Args:**
     - `style` (dict, optional): Overlay settings.
-        - `label_font_size`: trace label height in SVG user units. Default ``0.5``.
+        - `label_font_size`: trace label height in SVG user units. Default ``4 * 96 / 72`` (4 pt on a 96 dpi sheet).
         - `segment_spacing`: gap between parallel traces, in network units. Default ``1.5``.
         - `stroke_width`: trace thickness in inches. Default ``0.5 / 96``.
         - `min_label_segment_length`: shortest sub-segment that gets a midpoint label, in network units. Default ``None`` (from the network span).
-        - `harness_label_font_size`: harness trace label height on a system block diagram, in SVG user units. Default ``None`` (as tall as a harness junction dot is wide).
+        - `harness_label_font_size`: harness trace label height on a system block diagram, in SVG user units. Default ``None`` (label boxes two harness trace widths tall).
         - `network_segment_stroke_width`: harness Analyze segment stroke, in SVG user units. Default ``1.8``. A system block diagram ignores this.
         - `network_segment_font_size`: harness Analyze segment-id label size. Default ``11``.
         - `network_node_radius`: harness Analyze node marker radius. Default ``2.2``.
@@ -359,6 +364,139 @@ def find_and_replace_svg_group(
     return 1
 
 
+def _cubic_controls(p0, p1):
+    # Half-chord handle along each tangent. A tangent facing back along
+    # the chord gets no handle.
+    x0 = p0["x"]
+    y0 = p0["y"]
+    x1 = p1["x"]
+    y1 = p1["y"]
+    dx = x1 - x0
+    dy = y1 - y0
+    dist = math.hypot(dx, dy)
+    if dist < 1e-9:
+        return x0, y0, x1, y1
+    t0 = math.radians(p0.get("tangent", 0.0) or 0.0)
+    t1 = math.radians(p1.get("tangent", 0.0) or 0.0)
+    chord = math.atan2(dy, dx)
+    d0 = t0 - chord
+    d1 = t1 - chord
+    ctrl0 = 0.0 if math.cos(d0) < -1e-6 else dist * 0.5
+    ctrl1 = 0.0 if math.cos(d1) < -1e-6 else dist * 0.5
+    # Where the two tangent lines meet ahead of the span, a handle as long as
+    # the distance to that corner hugs it, and a longer one bulges past it.
+    u0x, u0y = math.cos(t0), math.sin(t0)
+    u1x, u1y = math.cos(t1), math.sin(t1)
+    cross = u0x * u1y - u0y * u1x
+    if abs(cross) > 1e-9:
+        to_corner0 = (dx * u1y - dy * u1x) / cross
+        to_corner1 = (u0x * dy - u0y * dx) / cross
+        if to_corner0 > 1e-9 * dist and to_corner1 > 1e-9 * dist:
+            # 0.5523 of the way to the corner is a circular arc when the two
+            # legs are equal, rounder than a curve that hugs the corner.
+            ctrl0 = min(ctrl0, 0.5523 * to_corner0)
+            ctrl1 = min(ctrl1, 0.5523 * to_corner1)
+    return (
+        x0 + math.cos(t0) * ctrl0,
+        y0 + math.sin(t0) * ctrl0,
+        x1 - math.cos(t1) * ctrl1,
+        y1 - math.sin(t1) * ctrl1,
+    )
+
+
+def _even_turns(points, widths=None):
+    """Points with a straight run added before each turn whose two legs differ.
+
+    Where the two tangent lines of a span meet ahead of it, the longer leg runs
+    straight until it is as long as the shorter one, so the turn is an even arc
+    with the shorter leg as its radius. The shorter leg first takes up to half
+    of a straight run next to it, so the arc is as wide as there is room for. ``widths`` (one per point) gets the
+    width of the point each new one runs straight from. Returns
+    ``(points, widths)``.
+    """
+
+    def legs(p0, p1):
+        """Distances from p0 and p1 to where their tangent lines meet ahead, or None."""
+        dx, dy = p1["x"] - p0["x"], p1["y"] - p0["y"]
+        dist = math.hypot(dx, dy)
+        t0 = math.radians(p0.get("tangent", 0.0) or 0.0)
+        t1 = math.radians(p1.get("tangent", 0.0) or 0.0)
+        cross = math.cos(t0) * math.sin(t1) - math.sin(t0) * math.cos(t1)
+        if dist < 1e-9 or abs(cross) < 1e-9:
+            return None
+        leg0 = (dx * math.sin(t1) - dy * math.cos(t1)) / cross
+        leg1 = (math.cos(t0) * dy - math.sin(t0) * dx) / cross
+        if leg0 > 1e-9 * dist and leg1 > 1e-9 * dist:
+            return leg0, leg1
+        return None
+
+    def straight_run(p0, p1):
+        """Length of a straight run from p0 to p1 along their shared tangent, else 0."""
+        t0 = math.radians(p0.get("tangent", 0.0) or 0.0)
+        if abs(math.sin(math.radians((p1.get("tangent", 0.0) or 0.0)) - t0)) > 1e-6:
+            return 0.0
+        dx, dy = p1["x"] - p0["x"], p1["y"] - p0["y"]
+        along = dx * math.cos(t0) + dy * math.sin(t0)
+        if along <= 0 or abs(dy * math.cos(t0) - dx * math.sin(t0)) > 1e-6 * max(along, 1.0):
+            return 0.0
+        return along
+
+    # A turn whose short leg ends where a straight run starts (or begins where
+    # one ends) may use up to half that run, so the arc is wider. A trace's own
+    # two ends stay where they are.
+    points = [dict(point) for point in points]
+    runs = [straight_run(points[i], points[i + 1]) for i in range(len(points) - 1)]
+    for i in range(len(points) - 1):
+        turn = legs(points[i], points[i + 1])
+        if turn is None:
+            continue
+        leg0, leg1 = turn
+        if leg1 < leg0 and i + 2 < len(points) and runs[i + 1] > 0:
+            move = min(leg0 - leg1, runs[i + 1] / 2)
+            t = math.radians(points[i + 1].get("tangent", 0.0) or 0.0)
+            points[i + 1]["x"] += math.cos(t) * move
+            points[i + 1]["y"] += math.sin(t) * move
+            runs[i + 1] -= move
+        elif leg0 < leg1 and i >= 1 and runs[i - 1] > 0:
+            move = min(leg1 - leg0, runs[i - 1] / 2)
+            t = math.radians(points[i].get("tangent", 0.0) or 0.0)
+            points[i]["x"] -= math.cos(t) * move
+            points[i]["y"] -= math.sin(t) * move
+            runs[i - 1] -= move
+
+    out = [points[0]] if points else []
+    out_widths = [widths[0]] if widths else None
+    for i in range(len(points) - 1):
+        p0, p1 = points[i], points[i + 1]
+        dx, dy = p1["x"] - p0["x"], p1["y"] - p0["y"]
+        dist = math.hypot(dx, dy)
+        t0 = math.radians(p0.get("tangent", 0.0) or 0.0)
+        t1 = math.radians(p1.get("tangent", 0.0) or 0.0)
+        u0x, u0y = math.cos(t0), math.sin(t0)
+        u1x, u1y = math.cos(t1), math.sin(t1)
+        cross = u0x * u1y - u0y * u1x
+        added = None
+        if dist > 1e-9 and abs(cross) > 1e-9:
+            leg0 = (dx * u1y - dy * u1x) / cross
+            leg1 = (u0x * dy - u0y * dx) / cross
+            if leg0 > 1e-9 * dist and leg1 > 1e-9 * dist:
+                if leg0 - leg1 > 1e-6 * dist:
+                    run = leg0 - leg1
+                    added = (dict(p0, x=p0["x"] + u0x * run, y=p0["y"] + u0y * run), i, True)
+                elif leg1 - leg0 > 1e-6 * dist:
+                    run = leg1 - leg0
+                    added = (dict(p1, x=p1["x"] - u1x * run, y=p1["y"] - u1y * run), i + 1, False)
+        if added:
+            point, from_index, _before = added
+            out.append(point)
+            if out_widths is not None:
+                out_widths.append(widths[from_index])
+        out.append(p1)
+        if out_widths is not None:
+            out_widths.append(widths[i + 1])
+    return out, out_widths
+
+
 def draw_styled_path(
     spline_points, stroke_width_inches, appearance_dict, local_group, linecap="round"
 ):
@@ -371,8 +509,9 @@ def draw_styled_path(
     Spline points are a list of dictionaries with x and y coordinates. [{"x": 0, "y": 0, "tangent": 0}, {"x": 1, "y": 1, "tangent": 0}]
     Each span is a cubic with a half-chord handle along each point's travel
     tangent. A tangent that faces back along the chord gets no handle, so the
-    span cannot loop, and no handle reaches past the corner where the two
-    tangent lines meet.
+    span cannot loop. Where the two tangent lines meet ahead of the span, the
+    longer leg runs straight until both legs are equal, and the turn is a
+    circular arc (handles 0.5523 of the way to the corner).
     Plots physical geometry from an engineering appearance dict (conductor, cable,
     segment). Keys: base_color, outline_color, parallelstripe, perpstripe, slash_lines.
     Slash lines: direction, angle, step, color, slash_width_inches.
@@ -394,43 +533,7 @@ def draw_styled_path(
         stroke_width_inches = 0.01
     else:
         appearance_dict = parsed_appearance
-
-    def cubic_controls(p0, p1):
-        # Half-chord handle along each tangent. A tangent facing back along
-        # the chord gets no handle.
-        x0 = p0["x"]
-        y0 = p0["y"]
-        x1 = p1["x"]
-        y1 = p1["y"]
-        dx = x1 - x0
-        dy = y1 - y0
-        dist = math.hypot(dx, dy)
-        if dist < 1e-9:
-            return x0, y0, x1, y1
-        t0 = math.radians(p0.get("tangent", 0.0) or 0.0)
-        t1 = math.radians(p1.get("tangent", 0.0) or 0.0)
-        chord = math.atan2(dy, dx)
-        d0 = t0 - chord
-        d1 = t1 - chord
-        ctrl0 = 0.0 if math.cos(d0) < -1e-6 else dist * 0.5
-        ctrl1 = 0.0 if math.cos(d1) < -1e-6 else dist * 0.5
-        # Where the two tangent lines meet ahead of the span, a handle longer
-        # than the distance to that corner bulges out past the turn.
-        u0x, u0y = math.cos(t0), math.sin(t0)
-        u1x, u1y = math.cos(t1), math.sin(t1)
-        cross = u0x * u1y - u0y * u1x
-        if abs(cross) > 1e-9:
-            to_corner0 = (dx * u1y - dy * u1x) / cross
-            to_corner1 = (u0x * dy - u0y * dx) / cross
-            if to_corner0 > 1e-9 * dist and to_corner1 > 1e-9 * dist:
-                ctrl0 = min(ctrl0, to_corner0)
-                ctrl1 = min(ctrl1, to_corner1)
-        return (
-            x0 + math.cos(t0) * ctrl0,
-            y0 + math.sin(t0) * ctrl0,
-            x1 - math.cos(t1) * ctrl1,
-            y1 - math.sin(t1) * ctrl1,
-        )
+    spline_points, _widths = _even_turns(spline_points)
 
     # ---------------------------------------------------------------------
     # --- spline_to_path
@@ -441,7 +544,7 @@ def draw_styled_path(
         path = f"M {points[0]['x']:.3f},{-points[0]['y']:.3f}"
         for i in range(len(points) - 1):
             p0, p1 = points[i], points[i + 1]
-            c1x, c1y, c2x, c2y = cubic_controls(p0, p1)
+            c1x, c1y, c2x, c2y = _cubic_controls(p0, p1)
             path += f" C {c1x:.3f},{-c1y:.3f} {c2x:.3f},{-c2y:.3f} {p1['x']:.3f},{-p1['y']:.3f}"
         return path
 
@@ -514,7 +617,7 @@ def draw_styled_path(
         for i in range(len(points) - 1):
             p0 = (points[i]["x"], points[i]["y"])
             p1 = (points[i + 1]["x"], points[i + 1]["y"])
-            c1x, c1y, c2x, c2y = cubic_controls(points[i], points[i + 1])
+            c1x, c1y, c2x, c2y = _cubic_controls(points[i], points[i + 1])
             c1 = (c1x, c1y)
             c2 = (c2x, c2y)
 
@@ -839,7 +942,7 @@ def table(
     ```json
     format_dict={
         "globals": {
-            "font_size": 11,
+            "font_size": 8 * 96 / 72,
             "row_height": 20,
         },
         "header": {
@@ -857,7 +960,7 @@ def table(
     ### Format Arguments
     Any of the following keys can be defined in any of the format dictionaries.
 
-    - `font_size` *(number, default=12)* Default font size (px) for all text
+    - `font_size` *(number, default=8 * 96 / 72)* Default font size (px) for all text. The default prints at 8 pt.
     - `font_family` *(string, default=helvetica)* Default font family (e.g., "Arial", "Helvetica")
     - `font_weight`*(`BIU`, default=None)* Add each character for bold, italic, or underline
     - `row_height` *(number, default=18)* Self-explanatory (px)
@@ -1012,7 +1115,7 @@ def table(
 
     # --- Default Style Values (Local to the table() function) ---
     DEFAULTS = {
-        "font_size": 12,
+        "font_size": TEXT_SIZE_PX,
         "font_family": "helvetica",
         "font_weight": None,
         "row_height": 0.16 * 96,
@@ -1362,6 +1465,22 @@ def escape_svg_text(text):
     )
 
 
+def _device_side_name(row, side):
+    """What a channel or circuit row is called on the device at its ``side``
+    (``"from"`` or ``"to"``) end: the device's channel, or its contact."""
+    item_type = row.get("item_type")
+    if item_type in ("harness-channel", "channel"):
+        return row.get(f"this_harness_{side}_device_channel_id") or ""
+    if item_type == "circuit":
+        return row.get(f"device_side_{side}_cavity") or ""
+    return ""
+
+
+def _label_width(text, font_size):
+    """Width of the box ``label_svg`` draws around ``text``."""
+    return max(font_size * 1.25, len(str(text)) * font_size * 0.55 + 2.0 * font_size * 0.32)
+
+
 def label_svg(
     x,
     y,
@@ -1370,9 +1489,10 @@ def label_svg(
     text_color="black",
     background_color="white",
     outline="black",
-    font_size=8,
+    font_size=TEXT_SIZE_PX,
     font_family="Arial, Helvetica, sans-serif",
     font_weight="normal",
+    bom_line_number: str | None = None,
 ):
     """
     Use this when a build that is writing an SVG needs a text label in a box, aligned to a wire.
@@ -1395,8 +1515,11 @@ def label_svg(
         font_family: CSS font-family string
         font_weight: CSS font-weight string
 
-    Returns:
-        SVG string for the label group element
+    **Args:**
+    - `bom_line_number` (str | None): When given, drawn in a circle of the box's colors against the start of the box.
+
+    **Returns:**
+    - `str`: SVG markup for the label group element.
     """
     text_str = str(text) if text is not None else ""
     if not text_str.strip():
@@ -1414,9 +1537,7 @@ def label_svg(
     # One length ``font_size`` (user units) sets nominal text height; margin and box follow.
     s = float(font_size)
     margin = s * 0.32
-    est_char_w = s * 0.55
-    content_w = len(text_str) * est_char_w
-    width = max(s * 1.25, content_w + 2.0 * margin)
+    width = _label_width(text_str, s)
     height = s + 2.0 * margin
     rect_x = -width / 2
     rect_y = -height / 2
@@ -1425,6 +1546,14 @@ def label_svg(
         outline if appearance.to_rgb(background_color) != (0, 0, 0) else background_color
     )
     stroke_width = max(0.03, min(0.2, s * 0.012))
+
+    bom_circle = ""
+    if bom_line_number:
+        circle_x = -width / 2 - s
+        bom_circle = f"""
+  <circle class="bom-circle" cx="{circle_x:.3f}" cy="0" r="{s:.3f}" fill="{background_color}" stroke="{stroke_color}" stroke-width="{stroke_width}"/>
+  <text x="{circle_x:.3f}" y="0" text-anchor="middle" font-size="{font_size:.4f}"
+        style="fill:{text_color};dominant-baseline:middle;font-weight:{font_weight};font-family:{font_family}">{escape_svg_text(str(bom_line_number))}</text>"""
 
     # font-size must be a presentation attribute (SVG user units). A unitless font-size inside
     # the CSS ``style`` string is invalid in HTML/CSS and UAs ignore it → ~16px screen text that
@@ -1435,7 +1564,7 @@ def label_svg(
         width="{width:.3f}" height="{height:.3f}"
         fill="{background_color}" stroke="{stroke_color}" stroke-width="{stroke_width}"/>
   <text x="0" y="0" text-anchor="middle" font-size="{font_size:.4f}"
-        style="fill:{text_color};dominant-baseline:middle;font-weight:{font_weight};font-family:{font_family}">{text_escaped}</text>
+        style="fill:{text_color};dominant-baseline:middle;font-weight:{font_weight};font-family:{font_family}">{text_escaped}</text>{bom_circle}
 </g>
 """.strip()
 
@@ -1468,6 +1597,9 @@ def _trace_group_open_tag(instance, group_opacity=None):
         op_attr = f' opacity="{group_opacity}"'
     return f'<g id="{group_id}" data-harnice-trace-label="{esc}"{op_attr}>'
 
+
+# Outline of the connector art at trace ends, in diagram px.
+CONNECTOR_ART_OUTLINE_PX = 0.5
 
 # A spline span this straight is drawn as the chord (about a 1:5 slope).
 # The outermost lane on a junction or waypoint circle sits this far off the
@@ -1546,16 +1678,87 @@ def _drawn_trace_stroke_px(instance, stroke_width_inches, appearance_cache=None)
     return float(stroke_width_inches) * 96
 
 
-def _multi_ch_junction_dot_radius(jid, instances, stroke_width_inches, appearance_cache=None):
-    """Dot radius so the circle diameter is 2× the junction traces' stroke width."""
-    width = 0.0
-    for inst in instances or []:
-        if (inst.get("multi_ch_junction_id") or "").strip() != jid:
+def _draw_trace_with_widths(points, widths, appearance_dict, local_group, round_ends=True):
+    """Draw a trace whose width differs between segments.
+
+    ``widths`` is the stroke width in px at each point. Points of one width are
+    one stroke; between two widths the trace tapers along the same curve. The
+    tapers are plain: stripes are only drawn on the strokes. ``round_ends`` is
+    true for round caps on both ends, false for flat ends, or a pair for the
+    start and the end.
+    """
+    parsed = appearance.parse(appearance_dict)
+    layers = [(parsed["base_color"], 0.0)]
+    if parsed.get("outline_color"):
+        # draw_styled_path insets the base color by 0.5 px.
+        layers = [(parsed["outline_color"], 0.0), (parsed["base_color"], 0.5)]
+    points, widths = _even_turns(points, widths)
+
+    # Strokes end square where they meet a taper, so the trace's own two ends
+    # get their round caps here.
+    if not isinstance(round_ends, (list, tuple)):
+        round_ends = (round_ends, round_ends)
+    for point, width, rounded in ((points[0], widths[0], round_ends[0]), (points[-1], widths[-1], round_ends[1])):
+        if not rounded:
             continue
-        width = max(width, _drawn_trace_stroke_px(inst, stroke_width_inches, appearance_cache))
-    if width <= 0:
-        width = 0.01 * 96
-    return width
+        for color, inset in layers:
+            local_group.append(
+                f'<circle cx="{point["x"]:.3f}" cy="{-point["y"]:.3f}" '
+                f'r="{(width - inset) / 2:.4f}" fill="{color}"/>'
+            )
+
+    steps = 16
+    start = 0
+    for i in range(1, len(points) + 1):
+        if i < len(points) and abs(widths[i] - widths[start]) < 1e-6:
+            continue
+        if i - start >= 2:
+            draw_styled_path(
+                points[start:i], widths[start] / 96, appearance_dict, local_group, linecap="butt"
+            )
+        if i == len(points):
+            break
+        p0, p1 = points[i - 1], points[i]
+        c1x, c1y, c2x, c2y = _cubic_controls(p0, p1)
+        centers = []
+        for k in range(steps + 1):
+            s = k / steps
+            m = 1 - s
+            centers.append(
+                (
+                    m**3 * p0["x"] + 3 * m * m * s * c1x + 3 * m * s * s * c2x + s**3 * p1["x"],
+                    m**3 * p0["y"] + 3 * m * m * s * c1y + 3 * m * s * s * c2y + s**3 * p1["y"],
+                    widths[i - 1] + (widths[i] - widths[i - 1]) * s,
+                )
+            )
+        normals = []
+        for k in range(steps + 1):
+            if k in (0, steps):
+                angle = math.radians((p0 if k == 0 else p1).get("tangent", 0.0) or 0.0)
+            else:
+                angle = math.atan2(
+                    centers[k + 1][1] - centers[k - 1][1], centers[k + 1][0] - centers[k - 1][0]
+                )
+            normals.append((-math.sin(angle), math.cos(angle)))
+        # Run a little into the strokes on both sides, so no seam shows.
+        nx, ny = normals[0]
+        x, y, width = centers[0]
+        centers.insert(0, (x - 0.25 * ny, y + 0.25 * nx, width))
+        normals.insert(0, normals[0])
+        nx, ny = normals[-1]
+        x, y, width = centers[-1]
+        centers.append((x + 0.25 * ny, y - 0.25 * nx, width))
+        normals.append(normals[-1])
+        for color, inset in layers:
+            left, right = [], []
+            for (x, y, width), (nx, ny) in zip(centers, normals):
+                half = (width - inset) / 2
+                left.append(f"{x + half * nx:.3f},{-(y + half * ny):.3f}")
+                right.append(f"{x - half * nx:.3f},{-(y - half * ny):.3f}")
+            local_group.append(
+                f'<path class="trace-taper" d="M {" L ".join(left + right[::-1])} Z" fill="{color}"/>'
+            )
+        start = i
 
 
 def _trace_span_tangent(p, q):
@@ -1568,6 +1771,156 @@ def _trace_span_tangent(p, q):
     if abs(dx) < 1e-12 and abs(dy) < 1e-12:
         return 0.0
     return (-math.degrees(math.atan2(dy, dx))) % 360.0
+
+
+def _set_back_trace_ends(point_chain, start_distance, end_distance, keep=0.0, graph=None, route=None, reach=(0.0, 0.0)):
+    """The point chain with its ends moved back along it by these distances.
+
+    With ``graph`` and ``route`` (the trace's ``[(segment, from node, to
+    node)]`` in travel order), distance is measured along the wire, so every
+    lane of a bundle is cut across at the same place: a lane's new end is
+    where its straight run on that segment comes level with that place, or
+    the nearer end of the run when the place is inside a turn. Without them
+    it is measured along the chain, sweeps by the arc they turn through, and
+    an end inside a sweep goes to the nearer end of it. Together the two ends
+    give up at most 90% of the trace, and leave at least ``keep`` of the
+    chain (room for the end labels), shrinking in proportion when they would
+    not. ``reach`` is how far the labels stacked at the start and at the end
+    run along the trace: an end whose straight run is shorter than that goes
+    on to the start of the next straight run long enough to hold them.
+    """
+
+    def is_straight(p, q):
+        if p.get("seg_uuid") != q.get("seg_uuid"):
+            return False
+        length = math.hypot(q["x"] - p["x"], q["y"] - p["y"])
+        if length < 1e-9:
+            return True
+        ux, uy = (q["x"] - p["x"]) / length, (q["y"] - p["y"]) / length
+        for point in (p, q):
+            t = math.radians(point.get("tangent", 0.0))
+            if abs(ux * math.sin(t) - uy * math.cos(t)) > 0.02:
+                return False
+        return True
+
+    def piece_length(p, q):
+        chord = math.hypot(q["x"] - p["x"], q["y"] - p["y"])
+        if is_straight(p, q):
+            return chord
+        turn = math.radians((q.get("tangent", 0.0) - p.get("tangent", 0.0) + 180.0) % 360.0 - 180.0)
+        half = abs(turn) / 2.0
+        return chord * half / math.sin(half) if half > 1e-6 else chord
+
+    def moved_to(p, q, f):
+        return dict(p, x=p["x"] + (q["x"] - p["x"]) * f, y=p["y"] + (q["y"] - p["y"]) * f, rim=False)
+
+    def cut_along_chain(chain, distance):
+        """``chain`` less ``distance`` from its first point."""
+        remaining = distance
+        for k in range(len(chain) - 1):
+            p, q = chain[k], chain[k + 1]
+            length = piece_length(p, q)
+            if remaining < length - 1e-9:
+                if not is_straight(p, q):
+                    j = k if remaining < length / 2 else k + 1
+                    return chain[j:] if len(chain) - j >= 2 else chain[-2:]
+                return [moved_to(p, q, remaining / length)] + chain[k + 1 :]
+            remaining -= length
+        return chain[-2:]
+
+    def centerline(seg_uuid, from_node):
+        """The segment's wire from ``from_node``, in chain space (Y flipped)."""
+        seg = graph["segments"][seg_uuid]
+        waypoints = list(seg.get("waypoints") or [])
+        if seg["node_at_end_a"] == from_node:
+            stations = [graph["nodes"][seg["node_at_end_a"]]] + waypoints + [graph["nodes"][seg["node_at_end_b"]]]
+        else:
+            stations = [graph["nodes"][seg["node_at_end_b"]]] + list(reversed(waypoints)) + [graph["nodes"][seg["node_at_end_a"]]]
+        return [(station["x"], -station["y"]) for station in stations]
+
+    def along(line, point):
+        """Distance along ``line`` to where ``point`` comes level with it."""
+        best, best_gap, walked = 0.0, math.inf, 0.0
+        for (x0, y0), (x1, y1) in zip(line, line[1:]):
+            length = math.hypot(x1 - x0, y1 - y0)
+            if length < 1e-9:
+                continue
+            t = ((point["x"] - x0) * (x1 - x0) + (point["y"] - y0) * (y1 - y0)) / length
+            t_in = min(max(t, 0.0), length)
+            gap = math.hypot(point["x"] - (x0 + (x1 - x0) * t_in / length), point["y"] - (y0 + (y1 - y0) * t_in / length))
+            if gap < best_gap - 1e-9:
+                best, best_gap = walked + t, gap
+            walked += length
+        return best
+
+    def line_length(line):
+        return sum(math.hypot(x1 - x0, y1 - y0) for (x0, y0), (x1, y1) in zip(line, line[1:]))
+
+    def cut_along_wire(chain, legs, distance):
+        """``chain`` less ``distance`` along the wire from its first point."""
+        remaining = distance
+        for seg_uuid, from_node in legs:
+            line = centerline(seg_uuid, from_node)
+            length = line_length(line)
+            if remaining < length - 1e-9:
+                break
+            remaining -= length
+        else:
+            return chain[-2:]
+        on = [k for k, point in enumerate(chain) if point.get("seg_uuid") == seg_uuid]
+        if not on:
+            return cut_along_chain(chain, distance)
+        level = {k: along(line, chain[k]) for k in on}
+        for i, k in enumerate(on):
+            if level[k] >= remaining:
+                before = on[i - 1] if i > 0 else None
+                if before is not None and before == k - 1 and is_straight(chain[before], chain[k]):
+                    span = level[k] - level[before]
+                    f = (remaining - level[before]) / span if span > 1e-9 else 0.0
+                    return [moved_to(chain[before], chain[k], f)] + chain[k:]
+                if before is not None and remaining - level[before] < level[k] - remaining:
+                    k = before
+                return chain[k:] if len(chain) - k >= 2 else chain[-2:]
+        k = on[-1]
+        return chain[k:] if len(chain) - k >= 2 else chain[-2:]
+
+    def with_room(chain, needed):
+        """``chain``, or from the first straight run at least ``needed`` long."""
+        if needed <= 1e-9:
+            return chain
+        for k in range(len(chain) - 1):
+            p, q = chain[k], chain[k + 1]
+            if is_straight(p, q) and math.hypot(q["x"] - p["x"], q["y"] - p["y"]) >= needed - 1e-6:
+                return chain[k:]
+        return chain
+
+    start_distance = max(float(start_distance or 0.0), 0.0)
+    end_distance = max(float(end_distance or 0.0), 0.0)
+    if len(point_chain) < 2 or start_distance + end_distance <= 1e-9:
+        return point_chain
+    chain_total = sum(piece_length(p, q) for p, q in zip(point_chain, point_chain[1:]))
+    by_wire = graph is not None and bool(route)
+    total = sum(line_length(centerline(seg, frm)) for seg, frm, _to in route) if by_wire else chain_total
+    room = max(min(0.9 * total, total - keep * total / max(chain_total, 1e-9)), 0.0)
+    if start_distance + end_distance > room:
+        scale = room / (start_distance + end_distance)
+        start_distance *= scale
+        end_distance *= scale
+    chain = list(point_chain)
+    if start_distance > 1e-9:
+        if by_wire:
+            chain = cut_along_wire(chain, [(seg, frm) for seg, frm, _to in route], start_distance)
+        else:
+            chain = cut_along_chain(chain, start_distance)
+        chain = with_room(chain, reach[0])
+    if end_distance > 1e-9:
+        reverse = list(reversed(chain))
+        if by_wire:
+            reverse = cut_along_wire(reverse, [(seg, to) for seg, _frm, to in reversed(route)], end_distance)
+        else:
+            reverse = cut_along_chain(reverse, end_distance)
+        chain = list(reversed(with_room(reverse, reach[1])))
+    return chain
 
 
 def _trace_endpoint_contact(point, departs):
@@ -1781,8 +2134,14 @@ def _peer_face_for_self_hop(instances, endpoint_contacts, hop_instance, channel_
     return None
 
 
-def _orient_self_hop_chains(out_chain, back_chain, node_xy, other_node_xy, other_contact):
-    """Put the outbound leg on the same side of the disconnect as the other face's contact."""
+def _orient_self_hop_chains(
+    out_chain, back_chain, node_xy, other_node_xy, other_contact, other_back_contact=None
+):
+    """Put the two legs in the same order as the contacts they meet on the other face.
+
+    Without ``other_back_contact``, the outbound leg goes on the same side of
+    the disconnect as ``other_contact``.
+    """
     if not out_chain or not back_chain or not other_contact or not other_node_xy:
         return out_chain + back_chain
     vx = other_node_xy[0] - node_xy[0]
@@ -1797,6 +2156,10 @@ def _orient_self_hop_chains(out_chain, back_chain, node_xy, other_node_xy, other
     out_pt = out_chain[0]
     out_side = side(out_pt["x"], -out_pt["y"])
     other_side = side(other_contact["x"], other_contact["y"])
+    if other_back_contact:
+        back_pt = back_chain[-1]
+        out_side -= side(back_pt["x"], -back_pt["y"])
+        other_side -= side(other_back_contact["x"], other_back_contact["y"])
     if out_side * other_side >= 0:
         return out_chain + back_chain
     return _reverse_trace_chain(back_chain) + _reverse_trace_chain(out_chain)
@@ -1910,7 +2273,9 @@ def _untangle_trace_circles(chain):
     holds across the overlap instead of doubling back. A swapped run stays
     clear of both nodes, so every node along a row of overlapping circles keeps
     room for its sweep, and a node where the lane turns gets more of that room
-    than one it runs straight through. A run that starts or ends at a connector
+    than one it runs straight through. A lane that turns at both ends of the
+    run keeps it between its own two corners, so neither sweep runs back past
+    the line the lane arrives on. A run that starts or ends at a connector
     cap or at an end of the chain shrinks to that end. If a sweep through a
     node would still double back, the shortened run next to it is dropped and
     the two sweeps merge. The ends of the chain stay where they are.
@@ -1956,6 +2321,36 @@ def _untangle_trace_circles(chain):
         room_end = 0.25 + 0.5 * max(shift, 0.0) - 0.15 * max(-shift, 0.0)
         lo = start if fixed_start else length * room_start
         hi = end if fixed_end else length * (1.0 - room_end)
+
+        def corner(other, x0=x0, y0=y0, ux=ux, uy=uy, ox=leave["x"], oy=leave["y"]):
+            """``(distance along the run, distance from other)`` to where the
+            lane's straight line through ``other`` meets the run, or None."""
+            t = math.radians(other.get("tangent", 0.0))
+            dx, dy = math.cos(t), math.sin(t)
+            across = dx * uy - dy * ux
+            if abs(across) < 1e-6:
+                return None
+            # other + s * d lies on the run's line through (ox, oy) along u.
+            s = ((ox - other["x"]) * uy - (oy - other["y"]) * ux) / across
+            along = (other["x"] + s * dx - x0) * ux + (other["y"] + s * dy - y0) * uy
+            return along, abs(s)
+
+        # Where the lane turns at both ends, its run sits between its own two
+        # corners, set back from each as far as the lane next to it is from
+        # that corner, so each turn is even and none sweeps back past the line
+        # it arrives on.
+        corner_start = None if fixed_start else corner(chain[i - 1])
+        corner_end = None if fixed_end else corner(chain[i + 2])
+        if (
+            corner_start is not None
+            and corner_end is not None
+            and corner_start[0] <= corner_end[0]
+        ):
+            (c0, back0), (c1, back1) = corner_start, corner_end
+            if back0 + back1 > c1 - c0:
+                lo = hi = (c0 + c1) / 2.0
+            else:
+                lo, hi = c0 + back0, c1 - back1
         if hi < lo:
             if fixed_start:
                 hi = lo
@@ -2068,8 +2463,10 @@ def _layout_segment_lanes(graph, input_instances, instance_paths, segment_spacin
     past the a end (mirrored). A multi-ch junction trace that ends where the
     other spans of its junction and signal go on counts as going on along them,
     so a junction's lanes line up with its other spans. Traces that never split
-    are ordered by name in their own direction of travel, so they keep one
-    order around bends. Signals of one junction (which must cross once at a T)
+    are ordered by channel, then by the channel type's signal order (names
+    compare their numbers as numbers), in the direction the signal flows: a
+    channel mapped from an input runs the other way. They keep one order around
+    bends, and the same order wherever they run. Signals of one junction (which must cross once at a T)
     are ordered by signal in one screen orientation, so a straight run through
     the junction keeps that order.
 
@@ -2179,6 +2576,48 @@ def _layout_segment_lanes(graph, input_instances, instance_paths, segment_spacin
             return 0
         return 1 if t1 > t2 else -1
 
+    channel_type_facts = {}
+
+    def flow_facts(inst):
+        """``(signal names, mapped from an input)`` for the channel type of a trace."""
+        channel_type = str(inst.get("this_channel_from_channel_type") or "").strip()
+        if channel_type not in channel_type_facts:
+            names, against = [], False
+            if channel_type:
+                try:
+                    from harnice.project_types import chtype
+
+                    names = chtype.signals(channel_type)
+                    against = str(chtype.attribute(channel_type, "direction") or "").strip() == "in"
+                except Exception:
+                    pass
+            channel_type_facts[channel_type] = (names, against)
+        return channel_type_facts[channel_type]
+
+    def natural(text):
+        """Text with its runs of digits compared as numbers, so circuit-9 comes before circuit-10."""
+        return [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in re.split(r"(\d+)", text)]
+
+    def route_key(name):
+        """Order of traces that share a route: by channel, then by the channel type's signal order."""
+        inst = info_of(name)
+        base = str(name).split("#", 1)[0]
+        signal = (inst.get("signal_of_channel_type") or "").strip()
+        names, _against = flow_facts(inst)
+        group = (inst.get("channel_group") or "").strip()
+        if group and signal:
+            position = names.index(signal) if signal in names else len(names)
+            return (natural(group), position, natural(base))
+        return (natural(base), 0, natural(base))
+
+    def with_signal_flow(name, seg_uuid):
+        """True when the trace crosses the segment a -> b in the direction its signal flows."""
+        travels_a_to_b = next(
+            frm for seg, frm, _to in steps_of[name] if seg == seg_uuid
+        ) == segments[seg_uuid]["node_at_end_a"]
+        # A channel mapped from an input runs against its signal.
+        return travels_a_to_b != flow_facts(info_of(name))[1]
+
     def fallback_key(name):
         inst = info_of(name)
         jid = (inst.get("multi_ch_junction_id") or "").strip()
@@ -2209,12 +2648,14 @@ def _layout_segment_lanes(graph, input_instances, instance_paths, segment_spacin
                 # Signals of one junction: one screen orientation, so a straight
                 # run through the junction keeps them in one order.
                 return side if canonical else -side
-            # Traces on the same route: their own direction of travel, which
-            # keeps them in one order around every bend.
-            travels_a_to_b = next(
-                frm for seg, frm, _to in steps_of[n1] if seg == seg_uuid
-            ) == segments[seg_uuid]["node_at_end_a"]
-            return side if travels_a_to_b else -side
+            # Traces on the same route: by channel and signal, in the direction
+            # the signal flows, which keeps them in one order around every bend
+            # and the same way round wherever they run. The first of the two
+            # sets the direction, so swapping them gives the opposite answer.
+            r1, r2 = route_key(n1), route_key(n2)
+            side = (r1 > r2) - (r1 < r2)
+            first = n1 if r1 <= r2 else n2
+            return side if with_signal_flow(first, seg_uuid) else -side
 
         order[seg_uuid] = sorted(sorted(set(names)), key=cmp_to_key(compare))
 
@@ -2287,13 +2728,18 @@ def draw_segments_across_paths(
     stroke_width: float,
     segment_spacing: float,
     min_label_segment_length: float = 30.0,
-    label_font_size: float = 8,
+    label_font_size: float = TRACE_LABEL_SIZE_PX,
     from_node_id_field: str | None = None,
     to_node_id_field: str | None = None,
     trace_group_opacity: float | None = None,
     endpoint_contacts: dict | None = None,
     connector_node_ids: set | None = None,
     min_turn_radius: float | None = None,
+    lane_layout: dict | None = None,
+    paths_out: dict | None = None,
+    end_labels_out: list | None = None,
+    mid_labels_out: list | None = None,
+    dots_out: list | None = None,
 ):
     """
     Use this when a build that is writing an SVG needs segment instances drawn along a 2D wire network, with parallel paths offset.
@@ -2333,6 +2779,21 @@ def draw_segments_across_paths(
     - `input_network_2D` (dict): ``{'nodes': {node_id: {'x': float, 'y': float}},
         'segments': {seg_uuid: {'node_at_end_a': node_id, 'node_at_end_b': node_id,
         'waypoints': optional [{'x', 'y'}, ...] interior stations from A to B}}}``.
+        A node may set ``half_length``: lanes change sides over that length on
+        each side of it, instead of on a turn circle. An instance may set
+        ``merges_into``, ``{'node', 'segment', 'trace'}``: the end it has at that
+        node runs on to where that trace leaves the node along that segment.
+        ``end_setbacks``, ``{node_id: distance}``, starts the trace (and its
+        end label) that far back along itself from its end at each of those
+        nodes; see ``_set_back_trace_ends``. The end's ``endpoint_contacts``
+        entry then gets ``drawn`` with ``set_back`` true.
+        ``bom_circle`` is a BOM line number to draw in a circle on its midpoint
+        labels. Instances with the same ``label_once`` name get one midpoint
+        label between them, on the run with the most room, when none of their
+        runs is long enough for one. With a ``lane_layout``, harness and ``trace`` spans that share a
+        ``multi_ch_junction_id`` are joined by curves where three or more meet,
+        between every two of them or, when they set ``joins`` (pairs of segment
+        ids), between those.
     - `stroke_width` (float): Inches, passed to ``draw_styled_path`` as
         ``stroke_width_inches`` (x96 for the SVG stroke-width).
     - `segment_spacing` (float): Lateral spread between parallel wires at shared
@@ -2369,6 +2830,44 @@ def draw_segments_across_paths(
     - `min_turn_radius` (float | None): Smallest circle traces turn on where they
         pass between two segments, in input units. None uses
         ``_TRACE_MIN_TURN_RADIUS_SPACINGS`` lane spacings.
+    - `lane_layout` (dict | None): Lanes worked out by the caller, used instead
+        of laying them out here: ``{"offsets": {seg_uuid: {trace name: offset}},
+        "widest": {seg_uuid: float}, "widths": {seg_uuid: {trace name: width}},
+        }``. ``widths`` is optional: the stroke width, in input units, of a
+        trace on a segment where it is not ``stroke_width``. The trace tapers
+        between segments of different widths.
+        Offsets are in input units, growing toward the right of a -> b travel, and cover every trace of these instances on
+        every segment it uses (loopback lanes are ``{name}#loop-out`` and
+        ``{name}#loop-back``). ``widest`` sizes the turn circles; give it the
+        widest lane offset of everything sharing the segment, drawn or not, so
+        several calls turn on the same circles. None lays the lanes out here.
+    - `paths_out` (dict | None): When given, filled with ``{trace name:
+        {"path_segments": [...], "path_directions": [...]}}`` and nothing is drawn
+        (returns ``""``). Use it to work out a ``lane_layout``.
+    - `end_labels_out`, `mid_labels_out`, `dots_out` (list | None): When given,
+        the end labels, the midpoint labels and the junction dots are added to
+        them as groups of their own, so the caller can stack them. Without them
+        the call paints its traces, then the junction dots, then the midpoint
+        labels, then the end labels.
+        A node may set ``device_refdes`` and ``connector_name`` (the block
+        diagram gives every device connector both). At each trace end there,
+        the trace ends flat on the connector point, and the device side is drawn
+        too, by a trace drawn inside nothing there: the device's art, inside the
+        device against the trace's end, with the device's name for that end in
+        it: ``device_name_at_end_a`` or
+        ``_b`` when the instance sets it, else ``connector_name`` for a
+        harness, the device channel for a channel and the device contact
+        (``device_side_{from|to}_cavity``) for a circuit. The end label is the harness's art; an
+        end with no label gets the harness's art without text. The device's signals list
+        picks each art (see ``signals_list.COLUMNS``), unless the instance
+        gives ``trace_end_styles_at_end_a`` or ``_b``: ``{"device_style",
+        "device_color", "harness_style"}``. Styles are ``"round"`` (a
+        half-round back), ``"trapezoidal"`` (a back with chamfered corners),
+        ``"square"`` (a plain rectangle), ``"input"`` or ``"output"`` (arrows; see ``connector_art_label``)
+        or ``"none"``; the color, when
+        set, fills the device's art. Each faces the mating line with its flat side. ``kind`` is ``harness``, ``channel`` or
+        ``circuit``, from the instance's ``end_style_type``, else its
+        ``item_type``. The blocks stay at the connector when the end is set back.
 
     **Returns:**
     - `str`: Raw SVG markup for all paths and labels (no ``<svg>`` wrapper). Each
@@ -2508,9 +3007,30 @@ def draw_segments_across_paths(
     # --- Phase 2: constant lateral offsets at every node ---
     # points_to_pass_through[node_id][seg_uuid][inst_name] = {'x': ..., 'y': ... (Y-flipped)}
     # lane_offsets[seg_uuid][inst_name] = signed offset used for waypoints too.
-    seg_lane_offsets = _layout_segment_lanes(
-        graph, input_instances, instance_paths, segment_spacing
-    )
+    if paths_out is not None:
+        paths_out.update(instance_paths)
+        return ""
+    if lane_layout is None:
+        seg_lane_offsets = _layout_segment_lanes(
+            graph, input_instances, instance_paths, segment_spacing
+        )
+        widest_offset = {
+            seg_uuid: max((abs(o) for o in offsets.values()), default=0.0)
+            for seg_uuid, offsets in seg_lane_offsets.items()
+        }
+    else:
+        # Lane order runs a -> b, so each segment's lanes go in offset order.
+        seg_lane_offsets = {}
+        for seg_uuid, offsets in (lane_layout.get("offsets") or {}).items():
+            names = [
+                name for name, path in instance_paths.items()
+                if seg_uuid in (path.get("path_segments") or [])
+            ]
+            if names:
+                seg_lane_offsets[seg_uuid] = {
+                    name: offsets[name] for name in sorted(names, key=lambda n: offsets[n])
+                }
+        widest_offset = dict(lane_layout.get("widest") or {})
 
     points_to_pass_through = {}
     lane_offsets = {}
@@ -2584,11 +3104,7 @@ def draw_segments_across_paths(
     seg_radius = {}
     for info in node_incident.values():
         for seg_uuid in info["segments"]:
-            widest = max(
-                (abs(o) for o in (seg_lane_offsets.get(seg_uuid) or {}).values()),
-                default=0.0,
-            )
-            seg_radius[seg_uuid] = widest / fan
+            seg_radius[seg_uuid] = widest_offset.get(seg_uuid, 0.0) / fan
 
     min_turn = (
         _TRACE_MIN_TURN_RADIUS_SPACINGS * segment_spacing
@@ -2604,7 +3120,20 @@ def draw_segments_across_paths(
         if (inst.get("multi_ch_junction_id") or "").strip()
         for node in (inst.get("from_node_id"), inst.get("to_node_id"))
     }
-    junction_nodes = {node for node, _name in junction_ends}
+    # With a caller's lane_layout, the spans of a harness or combined trace are
+    # joined by curves on the same circles other lanes turn on, not by a dot.
+    curved_junctions = {
+        (inst.get("multi_ch_junction_id") or "").strip()
+        for inst in input_instances
+        if lane_layout is not None and inst.get("item_type") in ("harness", "trace")
+    }
+    junction_nodes = {
+        node
+        for inst in input_instances
+        if (inst.get("multi_ch_junction_id") or "").strip()
+        and (inst.get("multi_ch_junction_id") or "").strip() not in curved_junctions
+        for node in (inst.get("from_node_id"), inst.get("to_node_id"))
+    }
     for node_id, info in node_incident.items():
         radius = 0.0
         if info["degree"] >= 2:
@@ -2641,6 +3170,8 @@ def draw_segments_across_paths(
                 along = math.sqrt(
                     max(lane_radius * lane_radius - center_offset * center_offset, 0.0)
                 )
+                if "half_length" in graph["nodes"][node_id]:
+                    along = graph["nodes"][node_id]["half_length"]
                 x_pt = info["x"] + along * ax + center_offset * px
                 y_pt = info["y"] + along * ay + center_offset * py
                 points_to_pass_through.setdefault(node_id, {}).setdefault(
@@ -2648,7 +3179,25 @@ def draw_segments_across_paths(
                 )[inst_name] = {"x": x_pt, "y": -y_pt, "rim": radius > 1e-12}
 
     inst_by_name = {inst.get("instance_name"): inst for inst in input_instances}
+    width_on = (lane_layout or {}).get("widths") or {}
+
+    def trace_width(inst_name, seg_uuid):
+        """Stroke width in px of one trace on one segment."""
+        instance = inst_by_name.get(inst_name) or {}
+        width = _drawn_trace_stroke_px(instance, stroke_width, appearance_cache)
+        if not (_resolved_trace_appearance(instance, appearance_cache) or {}).get("base_color"):
+            return width
+        on_segment = width_on.get(seg_uuid) or {}
+        # A loopback has two lanes but is drawn as one trace.
+        return max(
+            on_segment.get(name, width)
+            for name in (inst_name, f"{inst_name}#loop-out", f"{inst_name}#loop-back")
+        )
+
     junction_dots = []
+    # (trace name, its end, other trace's end) for each two spans joined by a
+    # curve; an end is (x, y, unit vector out along its segment, width).
+    junction_curves = []
     seen_dot = set()
     for node_id, info in node_incident.items():
         if info["degree"] < 3:
@@ -2662,7 +3211,9 @@ def draw_segments_across_paths(
                 ).strip()
                 if not jid:
                     continue
-                segs_by_jid.setdefault(jid, set()).add(seg_uuid)
+                # A list in node order, so the stubs do not depend on hashing.
+                if seg_uuid not in segs_by_jid.setdefault(jid, []):
+                    segs_by_jid[jid].append(seg_uuid)
         for jid, segs in segs_by_jid.items():
             if len(segs) < 3:
                 continue
@@ -2670,6 +3221,22 @@ def draw_segments_across_paths(
             if key in seen_dot:
                 continue
             seen_dot.add(key)
+            if jid in curved_junctions:
+                arms = []
+                for seg_uuid in segs:
+                    angle = math.radians(info["angles"][seg_uuid])
+                    for inst_name in info["seg_instances"].get(seg_uuid) or []:
+                        inst = inst_by_name.get(inst_name) or {}
+                        if (inst.get("multi_ch_junction_id") or "").strip() == jid:
+                            pt = points_to_pass_through[node_id][seg_uuid][inst_name]
+                            end = (pt["x"], pt["y"], math.cos(angle), math.sin(angle), trace_width(inst_name, seg_uuid))
+                            arms.append((seg_uuid, inst_name, end))
+                for i, (seg1, name1, end1) in enumerate(arms):
+                    joins = inst_by_name[name1].get("joins")
+                    for seg2, _name2, end2 in arms[i + 1 :]:
+                        if joins is None or (seg1, seg2) in joins or (seg2, seg1) in joins:
+                            junction_curves.append((name1, end1, end2))
+                continue
             # Lanes end on a circle around the node, offset by the other traces
             # sharing each segment. Each signal joins only itself, at its own
             # dot: its lanes meet where they cross when carried on along their
@@ -2690,13 +3257,16 @@ def draw_segments_across_paths(
                     angle = math.radians(info["angles"][seg_uuid])
                     signal = (inst.get("signal_of_channel_type") or "").strip()
                     ends_by_signal.setdefault(signal, []).append(
-                        (pt["x"], -pt["y"], inst_name, math.cos(angle), math.sin(angle))
+                        (
+                            pt["x"], -pt["y"], inst_name, math.cos(angle), math.sin(angle),
+                            trace_width(inst_name, seg_uuid),
+                        )
                     )
             for signal in sorted(ends_by_signal):
                 ends = ends_by_signal[signal]
                 crossings = []
-                for i, (x1, y1, _n1, dx1, dy1) in enumerate(ends):
-                    for x2, y2, _n2, dx2, dy2 in ends[i + 1 :]:
+                for i, (x1, y1, _n1, dx1, dy1, _w1) in enumerate(ends):
+                    for x2, y2, _n2, dx2, dy2, _w2 in ends[i + 1 :]:
                         cross = dx1 * dy2 - dy1 * dx2
                         if abs(cross) < 1e-6:
                             continue
@@ -2706,15 +3276,32 @@ def draw_segments_across_paths(
                 mx = sum(x for x, _ in points) / len(points)
                 my = sum(y for _, y in points) / len(points)
                 stubs = []
-                for ex, ey, inst_name, ux, uy in ends:
+                for ex, ey, inst_name, ux, uy, width in ends:
                     along = (mx - ex) * ux + (my - ey) * uy
                     stubs.append(
-                        (inst_name, ex, ey, ex + along * ux, ey + along * uy, mx, my)
+                        (inst_name, ex, ey, ex + along * ux, ey + along * uy, mx, my, width)
                     )
                 junction_dots.append((mx, my, stubs, jid, signal))
 
     # --- Phase 3: Assemble point chains, draw paths and labels ---
     svg_elements = []
+    # Painted after every trace, in this order (see end_labels_out).
+    late_dots = []
+    late_mid_labels = []
+    late_end_labels = []
+
+    def own_group(inst_name, parts):
+        """Parts drawn for a trace outside its trace group, still lit and dimmed with it."""
+        return (
+            f'<g data-harnice-trace-label="{_svg_xml_attr_escape(inst_name)}" opacity="1">\n'
+            + "\n".join(parts)
+            + "\n</g>"
+        )
+
+    # For instances that set label_once: the names that have a midpoint label, and
+    # the roomiest run of each, as (room, trace name, label_svg arguments).
+    labelled = []
+    roomiest = {}
 
     # Ordinary hops first so a same-connector loop can sit on the same side
     # of the disconnect as the contact already landed on the other face.
@@ -2723,6 +3310,124 @@ def draw_segments_across_paths(
     ] + [
         inst for inst in input_instances if inst.get("instance_name") in self_hops
     ]
+    def connector_art_label(face, away, text, style, side, ink, fill, outline, height, clear=False):
+        """Connector art at a trace end, with ``text`` inside: the device's
+        (``side`` ``"device"``) or the harness's (``"harness"``).
+
+        ``face`` is on the mating line and the art runs ``away`` from it, into
+        its own side. It is ``height`` across (the trace's width), never less
+        than its text when it has text. Along the trace it is as short as its
+        text allows: with ``clear`` it keeps half its height free by the mating
+        line, where the other side's point crosses; then the text; then the
+        shaped back, which the text may run into as far as the shape is still
+        tall enough for it. The back keeps its proportions at any height:
+
+        - ``round``: a half-round back. ``trapezoidal``: a back with chamfered
+          corners. ``square``: a plain rectangle.
+        - ``input`` on the harness: its back comes to a point, aimed away from
+          the device. ``output`` on the harness: its front comes to a point that
+          crosses the mating line into the device, and its back is notched.
+        - ``input`` on the device: a block arrow pointing into the device.
+          ``output`` on the device: a block arrow pointing at the harness, its
+          head crossing the mating line. Both heads are twice as tall as the art.
+        - Anything else (``none``): nothing, not even the text.
+
+        The text keeps its size and runs away from the mating line.
+        """
+        ax, ay = away
+        font = float(label_font_size)
+        half = (max(height, font * 1.64) if text else height) / 2
+        margin = 0.32 * font
+        # Half the text's height, with a little room.
+        text_half = 0.5 * font
+        text_width = max(0.0, _label_width(text, font) - 2 * margin) if text else 0.0
+        if style == "output" and side == "device":
+            # Past its own head, which crosses the mating line.
+            text_start = half + margin
+        else:
+            text_start = (half if clear else 0.0) + margin
+        text_end = text_start + text_width
+        # body: where the shaped back starts, as near the mating line as the text allows.
+        if not text:
+            body = half if style == "output" and side == "device" else 0.0
+        elif style == "round":
+            body = text_end - math.sqrt(max(half * half - text_half * text_half, 0.0))
+        elif style == "trapezoidal":
+            body = text_end + margin - half
+        elif style == "input" and side == "harness":
+            body = text_end - max(half - text_half, 0.0)
+        elif style == "output" and side == "harness":
+            body = text_end + margin / 2
+        elif style == "input" and side == "device":
+            body = text_end - max(2 * half - text_half, 0.0)
+        else:
+            body = text_end + margin
+        body = max(body, half if style == "output" and side == "device" else 0.0)
+        outline_points = []
+        if style == "round":
+            outline_points = (
+                [(0.0, half)]
+                + [(body + half * math.sin(math.pi * k / 16), half * math.cos(math.pi * k / 16)) for k in range(17)]
+                + [(0.0, -half)]
+            )
+        elif style == "trapezoidal":
+            # Chamfers 2.88/13.44 of the art's height on each back corner.
+            chamfer = 2.88 / 13.44 * 2 * half
+            end = body + half
+            outline_points = [
+                (0.0, half), (end - chamfer, half), (end, half - chamfer),
+                (end, chamfer - half), (end - chamfer, -half), (0.0, -half),
+            ]
+        elif style == "square":
+            outline_points = [(0.0, half), (body, half), (body, -half), (0.0, -half)]
+        elif style == "input" and side == "harness":
+            outline_points = [(0.0, half), (body, half), (body + half, 0.0), (body, -half), (0.0, -half)]
+        elif style == "output" and side == "harness":
+            outline_points = [
+                (-half, 0.0), (0.0, half), (body + half, half), (body, 0.0), (body + half, -half), (0.0, -half),
+            ]
+        elif style == "input" and side == "device":
+            outline_points = [
+                (0.0, half), (body, half), (body, 2 * half), (body + 2 * half, 0.0),
+                (body, -2 * half), (body, -half), (0.0, -half),
+            ]
+        elif style == "output" and side == "device":
+            outline_points = [
+                (-half, 0.0), (half, 2 * half), (half, half), (body, half),
+                (body, -half), (half, -half), (half, -2 * half),
+            ]
+        if not outline_points:
+            return ""
+        parts = []
+        if outline_points:
+            corners = []
+            for along, across in outline_points:
+                x = face["x"] + ax * along - ay * across
+                y = face["y"] + ay * along + ax * across
+                # Point y is up; SVG y is down.
+                corners.append(f"{x:.3f},{-y:.3f}")
+            fill = appearance.normalize_color_into_rrggbb(fill)
+            stroke = appearance.normalize_color_into_rrggbb(outline)
+            if appearance.to_rgb(fill) == (0, 0, 0):
+                stroke = fill
+            parts.append(
+                f'<polygon class="trace-end-label" points="{" ".join(corners)}" fill="{fill}" '
+                f'stroke="{stroke}" stroke-width="{CONNECTOR_ART_OUTLINE_PX}" stroke-linejoin="miter"/>'
+            )
+        if text:
+            angle = upright_wire_label_angle(math.degrees(math.atan2(ay, ax)))
+            # The text starts a margin past the clear stretch by the mating line
+            # and runs away from it, whichever way it reads once upright.
+            reads_away = math.cos(math.radians(angle)) * ax + math.sin(math.radians(angle)) * ay > 0
+            x, y = face["x"] + ax * text_start, face["y"] + ay * text_start
+            parts.append(
+                f'<text x="0" y="0" text-anchor="{"start" if reads_away else "end"}" font-size="{font:.4f}" '
+                f'transform="translate({x:.3f},{-y:.3f}) rotate({-angle:.3f})" '
+                f'style="fill:{appearance.normalize_color_into_rrggbb(ink)};dominant-baseline:middle;'
+                f'font-weight:normal;font-family:Arial, Helvetica, sans-serif">{escape_svg_text(text)}</text>'
+            )
+        return "<g>\n" + "\n".join(parts) + "\n</g>"
+
     for instance in draw_order:
         inst_name = instance.get("instance_name")
         path_info = instance_paths.get(inst_name, {})
@@ -2769,12 +3474,20 @@ def draw_segments_across_paths(
                     if peer and peer[0] in graph["nodes"]:
                         node_xy = graph["nodes"][hop["node"]]
                         other_xy = graph["nodes"][peer[0]]
+                        back_peer = _peer_face_for_self_hop(
+                            input_instances,
+                            endpoint_contacts,
+                            instance,
+                            hop.get("to_channel") or "",
+                            hop["node"],
+                        )
                         point_chain = _orient_self_hop_chains(
                             out_chain,
                             back_chain,
                             (node_xy["x"], node_xy["y"]),
                             (other_xy["x"], other_xy["y"]),
                             peer[1],
+                            back_peer[1] if back_peer and back_peer[0] == peer[0] else None,
                         )
                     else:
                         point_chain = out_chain + back_chain
@@ -2826,6 +3539,10 @@ def draw_segments_across_paths(
                     node_id = node_a if which == "start" else node_b
                 else:
                     node_id = node_b if which == "start" else node_a
+                if which == "start":
+                    start_node = node_id
+                else:
+                    end_node = node_id
                 contacts[node_id] = {
                     "x": point["x"],
                     "y": -point["y"],
@@ -2833,38 +3550,206 @@ def draw_segments_across_paths(
                     "departs": departs,
                 }
 
+        if hop is not None:
+            chain_ends = (hop["node"], hop["node"])
+        else:
+            first = graph["segments"][path_segments[0]]
+            last = graph["segments"][path_segments[-1]]
+            chain_ends = (
+                first["node_at_end_a"] if path_directions[0] == "a_to_b" else first["node_at_end_b"],
+                last["node_at_end_b"] if path_directions[-1] == "a_to_b" else last["node_at_end_a"],
+            )
+
+        kind = {
+            "harness": "harness",
+            "harness-channel": "channel",
+            "channel": "channel",
+            "circuit": "circuit",
+        }.get(instance.get("end_style_type") or instance.get("item_type"))
+        # How each end at a device connector is drawn: what the caller gives,
+        # else from that device's signals list.
+        end_styles = {}
+        if kind:
+            from harnice.utils import system_utils
+
+            for node_id, at_start in zip(chain_ends, (True, False)):
+                node = graph["nodes"].get(node_id) or {}
+                if not node.get("connector_name"):
+                    continue
+                field = f"trace_end_styles_at_end_{'a' if at_start else 'b'}"
+                side = "from" if at_start else "to"
+                end_styles[at_start] = instance.get(field) or system_utils._trace_end_styles(
+                    node.get("device_refdes"),
+                    node["connector_name"],
+                    kind,
+                    channel_id=instance.get(f"this_harness_{side}_device_channel_id") or "",
+                    cavity=instance.get(f"device_side_{side}_cavity") or "",
+                )
+
+        setbacks = instance.get("end_setbacks") or {}
+        if setbacks:
+            distances = [setbacks.get(node, 0.0) for node in chain_ends]
+            if any(distances):
+                # Leave the trace's own end labels room along it.
+                own_widths = [
+                    _label_width(text, label_font_size) if text else 0.0
+                    for text in (instance.get("print_name_at_end_a"), instance.get("print_name_at_end_b"))
+                ]
+                route = None
+                if hop is None:
+                    route = []
+                    for seg_uuid, direction in zip(path_segments, path_directions):
+                        info = graph["segments"][seg_uuid]
+                        a, b = info["node_at_end_a"], info["node_at_end_b"]
+                        route.append((seg_uuid, a, b) if direction == "a_to_b" else (seg_uuid, b, a))
+                point_chain = _set_back_trace_ends(
+                    point_chain, *distances, keep=sum(own_widths), graph=graph, route=route,
+                    reach=(own_widths[0], own_widths[1]),
+                )
+                if endpoint_contacts is not None:
+                    contacts = endpoint_contacts[inst_name]
+                    if hop is not None:
+                        ends = (contacts["__self_hop__"]["start"], contacts["__self_hop__"]["end"])
+                    else:
+                        ends = (contacts[chain_ends[0]], contacts[chain_ends[1]])
+                    for contact, point, distance in zip(ends, (point_chain[0], point_chain[-1]), distances):
+                        if distance:
+                            contact["drawn"] = {
+                                "x": point["x"], "y": -point["y"],
+                                "tangent": point.get("tangent", 0.0), "set_back": True,
+                            }
+
+        # Where each end now is, and the wire's direction there away from its
+        # node: at_start -> (end point, direction). The direction is along the
+        # wire at the end, not toward the next point, which may be partway
+        # round a turn that starts there.
+        end_at = {}
+        for at_start in (True, False):
+            tip = point_chain[0] if at_start else point_chain[-1]
+            inner = None
+            for point in point_chain[1:] if at_start else point_chain[-2::-1]:
+                if math.hypot(point["x"] - tip["x"], point["y"] - tip["y"]) > 1e-9:
+                    inner = point
+                    break
+            if inner is None:
+                continue
+            run = math.hypot(inner["x"] - tip["x"], inner["y"] - tip["y"])
+            away = ((inner["x"] - tip["x"]) / run, (inner["y"] - tip["y"]) / run)
+            if tip.get("tangent") is not None:
+                along = (math.cos(math.radians(tip["tangent"])), math.sin(math.radians(tip["tangent"])))
+                sign = 1.0 if along[0] * away[0] + along[1] * away[1] >= 0 else -1.0
+                away = (along[0] * sign, along[1] * sign)
+            end_at[at_start] = (tip, away)
+
+        merges = instance.get("merges_into")
+        if merges:
+            # Carry on to where the trace it merges into leaves this node.
+            at_start = instance.get("from_node_id") == merges["node"]
+            meeting = points_to_pass_through[merges["node"]][merges["segment"]][merges["trace"]]
+            near = point_chain[0 if at_start else -1]
+            meeting = dict(near, x=meeting["x"], y=meeting["y"], seg_uuid=merges["segment"])
+            point_chain = [meeting] + point_chain if at_start else point_chain + [meeting]
+
         trace_appearance = _resolved_trace_appearance(instance, appearance_cache)
         trace_group = []
-        draw_styled_path(point_chain, stroke_width, trace_appearance, trace_group)
+        widths = [trace_width(inst_name, point.get("seg_uuid")) for point in point_chain]
+        # A trace ends flat wherever it ends at a device connector, so the art
+        # there hides the end. Its other ends are round.
+        round_ends = [True, True]
+        for at_start in end_styles:
+            round_ends[0 if at_start else 1] = False
+        if max(widths) - min(widths) > 1e-6 or not all(round_ends):
+            _draw_trace_with_widths(point_chain, widths, trace_appearance, trace_group, round_ends=round_ends)
+        else:
+            # The widths are px; the rainbow placeholder sets its own.
+            path_width = stroke_width
+            if abs(widths[0] - _drawn_trace_stroke_px(instance, stroke_width, appearance_cache)) > 1e-6:
+                path_width = widths[0] / 96
+            draw_styled_path(point_chain, path_width, trace_appearance, trace_group)
 
         end_ink, end_fill, end_outline = _label_square_colors(
             trace_appearance, "white", "black", "black"
         )
+
         mid_ink, mid_fill, mid_outline = _label_square_colors(
             trace_appearance, "black", "white", "black"
         )
 
-        # Endpoint labels — skipped if field is absent
-        for point, text in zip(
-            [point_chain[0], point_chain[-1]],
-            [instance.get("print_name_at_end_a"), instance.get("print_name_at_end_b")],
+        # Each end at a device connector is a mating line where the trace ends:
+        # the harness's art runs back over the trace from it, with the end's
+        # label inside, and the device's art runs on into the device, with what
+        # the device calls that end (its connector for a harness, its channel or
+        # contact for a channel or circuit). The side whose point crosses the
+        # line is drawn on top: a device output's head over the harness, else
+        # the harness over the device. Any other labelled end has the square
+        # label over the trace.
+        end_labels = []
+        block_color = (trace_appearance or {}).get("base_color") or "#808080"
+        for at_start, text in (
+            (True, instance.get("print_name_at_end_a")),
+            (False, instance.get("print_name_at_end_b")),
         ):
-            if text:
-                trace_group.append(
-                    label_svg(
-                        point["x"],
-                        point["y"],
-                        point["tangent"],
-                        text,
-                        text_color=end_ink,
-                        background_color=end_fill,
-                        outline=end_outline,
-                        font_size=label_font_size,
+            if at_start not in end_at:
+                continue
+            tip, away = end_at[at_start]
+            styles = end_styles.get(at_start)
+            if not styles:
+                if text:
+                    half_length = _label_width(text, label_font_size) / 2
+                    end_labels.append(
+                        label_svg(
+                            tip["x"] + away[0] * half_length,
+                            tip["y"] + away[1] * half_length,
+                            math.degrees(math.atan2(away[1], away[0])),
+                            text,
+                            text_color=end_ink,
+                            background_color=end_fill,
+                            outline=end_outline,
+                            font_size=label_font_size,
+                        )
                     )
-                )
+                continue
+            width = trace_width(inst_name, tip.get("seg_uuid"))
+            # The device's art takes the signals list's color when it gives
+            # one, else the trace's.
+            device_ink, device_fill, device_outline = end_ink, end_fill, end_outline
+            if styles["device_color"]:
+                device_fill = styles["device_color"]
+                device_ink = appearance.black_or_white_to_contrast_with_color(styles["device_color"])
+                device_outline = "#000000"
+            # The device's connector, channel or contact: what the caller
+            # gives, else from the row.
+            field = f"device_name_at_end_{'a' if at_start else 'b'}"
+            if field in instance:
+                name = instance[field] or ""
+            elif kind == "harness":
+                node = graph["nodes"].get(chain_ends[0 if at_start else 1]) or {}
+                name = node.get("connector_name") or ""
+            else:
+                name = _device_side_name(instance, "from" if at_start else "to")
+            # Each keeps clear by the mating line only where the other's point crosses it.
+            device_art = connector_art_label(
+                tip, (-away[0], -away[1]), name, styles["device_style"], "device",
+                device_ink, device_fill, device_outline, width,
+                clear=styles["harness_style"] == "output",
+            )
+            harness_art = connector_art_label(
+                tip, away, text or "", styles["harness_style"], "harness",
+                end_ink, end_fill if text else block_color, end_outline if text else "#000000", width,
+                clear=styles["device_style"] == "output",
+            )
+            pieces = [device_art, harness_art] if styles["device_style"] != "output" else [harness_art, device_art]
+            end_labels.extend(piece for piece in pieces if piece)
+
+        # End labels go over every trace, so another trace never covers them:
+        # to the caller's list, or after all the traces here.
+        if end_labels:
+            (end_labels_out if end_labels_out is not None else late_end_labels).append(own_group(inst_name, end_labels))
 
         # Midpoint labels on long sub-segments — skipped if field is absent
+        mid_labels = []
         print_name = instance.get("print_name")
+        label_once = instance.get("label_once")
         if print_name:
             for i in range(len(point_chain) - 1):
                 pt_a = point_chain[i]
@@ -2873,8 +3758,40 @@ def draw_segments_across_paths(
                     continue
                 dx = pt_b["x"] - pt_a["x"]
                 dy = pt_b["y"] - pt_a["y"]
-                if math.sqrt(dx * dx + dy * dy) >= min_label_segment_length:
-                    trace_group.append(
+                run = math.hypot(dx, dy)
+                if label_once and run > 1e-9:
+                    # The run less what the trace's end labels cover of it.
+                    start, end = 0.0, run
+                    if i == 0 and instance.get("print_name_at_end_a"):
+                        start = _label_width(instance["print_name_at_end_a"], label_font_size)
+                    if i == len(point_chain) - 2 and instance.get("print_name_at_end_b"):
+                        end = run - _label_width(instance["print_name_at_end_b"], label_font_size)
+                    if label_once not in roomiest or end - start > roomiest[label_once][0] + 1e-6:
+                        middle = (start + end) / 2 / run
+                        x, y = pt_a["x"] + dx * middle, pt_a["y"] + dy * middle
+                        if instance.get("bom_circle"):
+                            # Center the box and its circle together.
+                            reading = math.radians(upright_wire_label_angle(pt_a["tangent"]))
+                            x += label_font_size * math.cos(reading)
+                            y += label_font_size * math.sin(reading)
+                        roomiest[label_once] = (
+                            end - start,
+                            inst_name,
+                            {
+                                "x": x,
+                                "y": y,
+                                "angle": pt_a["tangent"],
+                                "text": print_name,
+                                "text_color": mid_ink,
+                                "background_color": mid_fill,
+                                "outline": mid_outline,
+                                "font_size": label_font_size,
+                                "bom_line_number": instance.get("bom_circle"),
+                            },
+                        )
+                if run >= min_label_segment_length:
+                    labelled.append(label_once)
+                    mid_labels.append(
                         label_svg(
                             (pt_a["x"] + pt_b["x"]) / 2,
                             (pt_a["y"] + pt_b["y"]) / 2,
@@ -2884,6 +3801,7 @@ def draw_segments_across_paths(
                             background_color=mid_fill,
                             outline=mid_outline,
                             font_size=label_font_size,
+                            bom_line_number=instance.get("bom_circle"),
                         )
                     )
 
@@ -2893,19 +3811,45 @@ def draw_segments_across_paths(
             + "\n".join(trace_group)
             + "\n</g>"
         )
+        if mid_labels:
+            (mid_labels_out if mid_labels_out is not None else late_mid_labels).append(own_group(inst_name, mid_labels))
+
+    for label_once, (_room, owner, label) in roomiest.items():
+        if label_once not in labelled:
+            (mid_labels_out if mid_labels_out is not None else late_mid_labels).append(
+                own_group(owner, [label_svg(**label)])
+            )
+
+    for inst_name, (x1, y1, ux1, uy1, width1), (x2, y2, ux2, uy2, width2) in junction_curves:
+        # Into the node along the first segment, out along the second.
+        curve = []
+        _draw_trace_with_widths(
+            [
+                {"x": x1, "y": y1, "tangent": math.degrees(math.atan2(uy1, -ux1))},
+                {"x": x2, "y": y2, "tangent": math.degrees(math.atan2(-uy2, ux2))},
+            ],
+            [width1, width2],
+            _resolved_trace_appearance(inst_by_name[inst_name], appearance_cache),
+            curve,
+            round_ends=False,
+        )
+        svg_elements.append(
+            f'<g class="junction-curve" data-harnice-trace-label="{_svg_xml_attr_escape(inst_name)}" opacity="1">\n'
+            + "\n".join(curve)
+            + "\n</g>"
+        )
 
     if junction_dots:
         # Stubs belong to their own traces, so they show, hide and highlight
         # with them. They go before the dots so the dots paint over them.
         for _cx, _cy, stubs, _jid, _signal in junction_dots:
-            for inst_name, ex, ey, fx, fy, mx, my in stubs:
+            for inst_name, ex, ey, fx, fy, mx, my, width in stubs:
                 if math.hypot(ex - mx, ey - my) < 1e-9:
                     continue
                 inst = inst_by_name.get(inst_name) or {}
                 color = (
                     _resolved_trace_appearance(inst, appearance_cache) or {}
                 ).get("base_color") or "#000000"
-                width = _drawn_trace_stroke_px(inst, stroke_width, appearance_cache)
                 esc_inst = _svg_xml_attr_escape(inst_name)
                 svg_elements.append(
                     f'<g data-harnice-trace-label="{esc_inst}" opacity="1">\n'
@@ -2915,8 +3859,13 @@ def draw_segments_across_paths(
                     f'stroke-linecap="round" stroke-linejoin="round"/>\n</g>'
                 )
         dots_by_key = {}
-        for cx, cy, _stubs, jid, signal in junction_dots:
-            dots_by_key.setdefault((jid, signal), []).append((cx, cy))
+        for cx, cy, stubs, jid, signal in junction_dots:
+            # As wide as the widest harness or combined trace meeting here, or
+            # twice as wide as the widest channel or circuit trace.
+            r = max(stub[-1] for stub in stubs)
+            if any((inst_by_name.get(stub[0]) or {}).get("item_type") in ("harness", "trace") for stub in stubs):
+                r /= 2
+            dots_by_key.setdefault((jid, signal), []).append((cx, cy, r))
         dot_parts = ['<g id="multi-ch-junction-dots" pointer-events="none">']
         for (jid, signal), dots in dots_by_key.items():
             # One dot per signal, labelled jid.signal, shown with that signal.
@@ -2929,8 +3878,8 @@ def draw_segments_across_paths(
                 f'<g data-harnice-trace-label="{esc_label}" '
                 f'data-harnice-junction="{esc_jid}" opacity="1">'
             )
-            # Colored like its trace labels when all its traces share one
-            # color, else the blue dot with white text.
+            # A plain circle in its traces' base color when they share one,
+            # else blue with white text. No outline.
             colored = [
                 _resolved_trace_appearance(inst, appearance_cache)
                 for inst in input_instances
@@ -2939,22 +3888,17 @@ def draw_segments_across_paths(
             ]
             colors = {(a or {}).get("base_color") for a in colored}
             dot_appearance = colored[0] if len(colors) == 1 and None not in colors else None
-            dot_ink, dot_fill, dot_outline = _label_square_colors(
+            dot_ink, dot_fill, _outline = _label_square_colors(
                 dot_appearance, "#ffffff", "#3a6ea5", "black"
             )
-            for cx, cy in dots:
-                r = _multi_ch_junction_dot_radius(
-                    jid, input_instances, stroke_width, appearance_cache
-                )
-                sw = max(r * 0.12, 0.04)
+            for cx, cy, r in dots:
                 nchar = max(len(text), 1)
                 font = min(r * 1.05, (r * 1.7) / (nchar * 0.55))
                 text_escaped = escape_svg_text(text)
                 dot_parts.append(
                     f'<circle class="multi-ch-junction-dot" '
                     f'data-harnice-junction="{esc_jid}" '
-                    f'cx="{cx}" cy="{cy}" r="{r:.4f}" fill="{dot_fill}" stroke="{dot_outline}" '
-                    f'stroke-width="{sw:.4f}"/>'
+                    f'cx="{cx}" cy="{cy}" r="{r:.4f}" fill="{dot_fill}"/>'
                 )
                 dot_parts.append(
                     f'<text class="multi-ch-junction-dot-label" '
@@ -2965,8 +3909,9 @@ def draw_segments_across_paths(
                 )
             dot_parts.append("</g>")
         dot_parts.append("</g>")
-        svg_elements.append("\n".join(dot_parts))
+        (dots_out if dots_out is not None else late_dots).append("\n".join(dot_parts))
 
+    svg_elements.extend(late_dots + late_mid_labels + late_end_labels)
     return "\n".join(svg_elements)
 
 

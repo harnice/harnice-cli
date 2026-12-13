@@ -3,6 +3,7 @@ import json
 import random
 import math
 from harnice import fileio, cli, state
+from harnice.utils.svg_utils import TEXT_SIZE_PX
 
 
 default_desc = "FLAGNOTE, PURPOSE"
@@ -115,7 +116,7 @@ def build():
     text_content = p.get("text inside", "")
     text_svg = (
         f'    <text x="0" y="0" '
-        f'style="font-size:8px;font-family:Arial" '
+        f'style="font-size:{TEXT_SIZE_PX:.3f}px;font-family:Arial" '
         f'text-anchor="middle" dominant-baseline="middle" id="flagnote-text">{text_content}</text>\n'
     )
 

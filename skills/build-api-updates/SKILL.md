@@ -51,6 +51,42 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-12-12 — #1656: part drawings and round CAD solids
+
+**Added** `cad.revolve(model, stations)`, `cad.prism(model, x0, x1, profile)`,
+and `cad.sweep(model, points, radii)`. Each adds a solid to a `cad` model, in
+inches, and returns a `Body`. `revolve` spins `(x, radius)` stations about
+the X axis. `prism` extrudes a `(y, z)` outline from `x0` to `x1`. `sweep`
+runs a round tube along a polyline.
+
+**Added** the `part_drawing` module: `new`, `rect`, `polygon`, `circle`,
+`revolve`, `sweep`, `line`, `flagnotes`, and `save`. It draws a part's side
+view in inches in the part frame and writes `drawing.svg`. `flagnotes`
+returns flagnote `csys_children` aimed at the drawn outline.
+
+No existing `build.py` needs a change. A part family generator that wrote
+its own SVG helpers and called `step_utils.write_revolution_step` can keep
+working. To move it over, replace those calls with `part_drawing` and
+`cad`, convert millimetre stations to inches, and save the STEP with
+`cad.save_step`.
+
+### 2026-12-09 — branch 1618-adding-a-new-page-andor-changing-the-name-cleared-pdf-setup: PDF pages keep their drawings
+
+**Behavior** `build_utils.run_macro("pdf_generator", …, page_setup=…)` now
+moves each page's drawing file before the macro runs. The files live in
+`instance_data/macro/<artifact_id>/page_svgs/` and are named
+`<position>-<page name>-user-editable.svg`. A new file there,
+`page_order.json`, lists the page names from the last build in order.
+
+- A page that moved keeps its drawing under its new position.
+- A renamed page takes the drawing of the page that was at the same
+  position, when that old name is no longer in `page_setup`.
+- An existing file at the new name is never overwritten.
+
+No `build.py` edit is needed. Before this, renaming or reordering pages left
+the old drawing behind and started the page blank. A script that copied or
+renamed page files itself to work around that should drop that step.
+
 ### 2026-12-07 — branch 1633-ferrules-on-flying-leads-should-gather-cable-awg-automatically: ferrules on flying leads
 
 **Added** a new section, "ADD FERRULES TO FLYING LEADS", in the default
@@ -66,6 +102,222 @@ To get this in an older harness `build.py`, copy that section from
 spot. If the script already adds terminals to those flying leads, set
 `add_ferrules_to_flying_leads = False` or remove the old terminal loop, so a
 cavity does not get both.
+
+### 2026-12-03 — branch trace-overlays (#1602): trace overlays are drawn from build instructions
+
+**Added** `trace_overlays`, a module for system builds. A script builds a
+dict of what is drawn on each segment of the block diagram,
+`{segment id: {instance name: {instance drawn inside it: {...}}}}`, and passes
+it to `trace_overlays.draw(name, tree, ...)`, which writes
+`trace_overlays/{name}.svg`. `trace_overlays.segments()` lists the
+segment ids and `trace_overlays.on_segment(segment, item_type=..., ...)` lists
+the instances routed over one (filters as in `trace_overlays.select`).
+Harnesses, harness-channels, circuits and channels can be listed. Formatting
+(`line_width`, `lane_width`, `font_size`, `min_label_length`,
+`min_turn_radius`, in points, and `print_scale`) is passed to each call, and
+`formats={item type: {...}}` sets it per item type;
+`svg_utils.trace_overlay_style` is not read. `channels_tree()`,
+`circuits_tree()` and `harnesses_tree()` return the dicts the console's
+Analyze views showed; draw `channels_tree()` with `junctions=True` to add the
+multi-channel junctions.
+
+**Behavior** System build. The build empties `trace_overlays/` before the
+build instructions run. When the build instructions draw any of
+`skinny-channels`, `skinny-circuits` or `skinny-harnesses`, the block diagram's
+`applied-traces` layers are those overlays, and `svg_utils.trace_overlay_style`
+no longer affects them. A `build.py` that draws none of them is unchanged.
+To move a `build.py` onto overlays, add, after the instances are final
+(before `GENERATE OUTPUTS` in the stock script):
+
+```python
+trace_overlays.skinny_channels(style={"line_width": 1.5, "lane_width": 5, "font_size": 3, "min_label_length": 125 * 72 / 96, "min_turn_radius": 2.25})
+trace_overlays.skinny_circuits(style={"line_width": 1, "lane_width": 4, "font_size": 1.8, "min_label_length": 125 * 72 / 96, "min_turn_radius": 2.25})
+trace_overlays.skinny_harnesses(style={"line_width": 1.5, "lane_width": 5, "font_size": 3, "min_label_length": 125 * 72 / 96, "min_turn_radius": 2.25})
+```
+
+`style` is the only argument, and a key left out comes from
+`trace_overlays.SKINNY_STYLE`. These are the stock script's sizes: 3 pt labels, only
+on segments at least 125 diagram px long (`125 * 72 / 96` pt); circuits use
+1.8 pt labels. Channel and harness lanes are 5 pt apart and circuit lanes 4 pt, so their
+labels (a box 1.64 times the font size tall) do not overlap. The old default style drew 1.125 pt harnesses and 4 pt
+labels.
+
+On each segment, the traces listed straight under it sit side by side and
+the traces listed under a trace are packed inside its lane, and so on down. A
+trace is drawn over exactly the segments it is listed on, and may sit inside a
+different trace (or none) on each. On each segment a parent is drawn wide enough
+to hold what it carries there, tapering where that changes between segments.
+Parents paint before what they carry, and when
+anything is nested every trace turns on the same circles (the largest
+`min_turn_radius`). An instance listed over its whole route is drawn as on its
+own; listed over part of it, it is drawn over those segments, split at every
+branch. Give an instance
+`trace_overlays.combine("name", appearance=None)` in place of its inner dict and
+it is not drawn on that segment; one trace with that name is drawn for every
+instance so marked under the same parent. Where two or more of them end at one
+connector, or one carries on through the device to its other connector, each has
+its own trace and end label there, up to where it joins the combined trace.
+
+When anything is nested, or a combined trace is broken out that way, a trace and
+its end label start just past the end label of the trace it is drawn inside.
+Harness and combined traces branch in curves instead of a dot, and passthrough
+crossings are painted over the harness but under its end labels.
+
+A harness whose design exists and that has a `bom_line_number` gets that number in
+a circle on its refdes labels, when nothing is drawn inside anything. Call
+`instances.assign_bom_line_numbers()` before drawing the overlays. An older
+`build.py` may assign the numbers later; move that section up. A harness with no
+segment as long as `min_label_length` still gets one refdes label, where it has the
+most room.
+
+**Behavior** Traces that share a route are ordered by channel, then by the
+channel type's signal order, in the direction the signal flows (a channel mapped
+from an input runs the other way). A channel's `pos` and `neg` circuits now sit
+the same way round wherever they run. Before, they were ordered by name in each
+circuit's own direction of travel.
+
+**Added** `svg_utils.draw_segments_across_paths(..., lane_layout=None,
+paths_out=None, end_labels_out=None)`: `paths_out` fills in each trace's segments without drawing,
+`lane_layout` draws with lane offsets worked out by the caller, and
+`end_labels_out` collects the end labels so the caller can layer them.
+
+**Added** to the stock system build instructions: a `signal-flow` overlay for
+the console's Analyze mode. On each segment, each harness (6 pt) carries the
+harness channels it has there (3 pt); a harness channel with no harness on the
+segment is drawn on its own. It too labels only segments at least 125 diagram
+px long.
+
+The stock `signal-flow` combines the harness channels of general library channel
+type 2 into one trace per harness named "type 2 signals". Remove that `if` branch
+to draw every channel.
+
+**Added** to the stock system build instructions: a `harness-channel-circuit`
+overlay (circuits inside their channels inside their harnesses), the
+`print-channels`, `print-circuits` and `print-harnesses` overlays sized for a PDF
+sheet, and four block diagram sheets: `block-diagram-1` to `-4` print channels,
+circuits, harnesses and `signal-flow`. They hide the boundary, the harness lines
+and the mating connectors. The stock script had one sheet, with channels and
+circuits on it.
+
+**Behavior** The stock system build instructions
+(`system_default_build_instructions.py`) now make those three calls. They no
+longer call `svg_utils.regenerate_trace_overlays` before the block diagram
+sheet, or save and restore `svg_utils.trace_overlay_style` around the outputs.
+
+**Behavior** On a system block diagram, when no minimum label length is set
+(`min_label_length=None` in `trace_overlays`, `min_label_segment_length=None`
+in `svg_utils.trace_overlay_style`), channel and circuit traces label only
+segments twice as long as before: `2 × max(15, span / 80)` diagram units.
+Harness traces, and harness projects, keep `max(15, span / 80)`.
+
+**Behavior** Junction dots on harness traces are as wide as the harness trace
+(they were twice as wide); channel junction dots stay twice the trace width.
+Every junction dot is a plain circle filled with its traces' base color (blue
+when they differ), with no outline. With
+`harness_label_font_size=None`, harness label boxes are still two harness
+trace widths tall.
+
+**Behavior** The `block-diagram-svg-exporter` macro. When the build
+instructions drew any `skinny-` overlay before the macro runs, the sheet's
+channel, circuit and harness traces are those overlays, and
+`svg_utils.trace_overlay_style` (including `regenerate_trace_overlays`) no
+longer changes the sheet. To restyle the sheet, change the `style` of the
+`trace_overlays.skinny_*` calls. A `build.py` that draws no `skinny-` overlay gets the same sheet as before.
+
+**Added** `overlays=[...]` on `block-diagram-svg-exporter`: a list of overlay
+names drawn earlier in the build instructions. The sheet draws exactly those,
+first listed at the bottom, in place of the channel, circuit and harness traces.
+Leave out `show_channel_traces`, `show_circuit_traces` and `show_harness_traces`
+with it (passing one raises). Draw them with `print_scale` equal to the sheet's
+`scale`.
+
+```python
+trace_overlays.draw("signal-flow", trace_overlays.channels_tree())
+build_utils.run_macro(
+    "block-diagram-svg-exporter",
+    "macros/system_artifacts",
+    "https://github.com/harnice/harnice-general-library",
+    artifact_id="signal-flow-sheet",
+    overlays=["signal-flow"],
+)
+```
+
+**Behavior** Stock system build instructions: one block diagram sheet for
+each trace overlay they draw (`block-diagram-1` to `-8`: print-channels,
+print-circuits, print-harnesses, signal-flow, harness-channel-circuit and the
+three skinny- overlays), from one loop over `sheet_overlays`. Sheets 1 to 4 are
+as before. A `build.py` copied from them needs no edit.
+
+**Added** `setback` on the `trace_layout_visualizer` macro: inches of harness,
+at full size, to start each conductor or cable trace back from both of its
+ends. Default 0. The stock harness build instructions pass `setback=3` to
+`conductor_layout-1` and `cable_layout-1`; add it to those calls in an
+existing `build.py` to match.
+
+**Behavior** `block-diagram-svg-exporter` with `overlays=[...]`: the sheet
+shows only the block diagram's devices under the overlays. `show_harnesses`,
+`show_mating_connectors` and `show_harness_labels` are `False` unless set; pass
+`True` to keep the wires, mating connectors or harness labels.
+
+**Added** `setbacks={level: points}` on `trace_overlays.draw`: end traces
+back from the device connectors they end at, along the trace, one distance for
+each level of hierarchy (1 for traces listed straight under a segment, 2 inside
+them, and so on), each measured from the connector. Every end of a level ends
+on one line. A level not listed ends at the connector. An end lands where the
+lanes run straight, on a run long enough for its label, and never past a
+branch. Nothing changes for a script that does not pass it.
+
+```python
+trace_overlays.draw(
+    "signal-flow",
+    trace_construction,
+    setbacks={1: 20, 2: 30},   # harnesses end 20 pt back; channels 30 pt back
+)
+```
+
+**Behavior** Every trace overlay (`trace_overlays.draw`, the `skinny_*`
+overlays, and any other trace drawn on the block diagram) draws the device side
+of each trace end at a device connector. The trace ends flat on the connector
+point, with connector art on each side of that mating line:
+- Where a trace ends is its mating line. The harness's art is the end label,
+  running back over the trace from it. Trace end labels are no longer boxes
+  centered on the connector.
+- The device's art, inside the device, holds what the device calls that end:
+  its connector for a harness, its channel for a channel, its contact for a
+  circuit. The two meet on a line square to the wire.
+- The art is as wide as its trace, never narrower than its text.
+- Every trace draws its own art at its own end. Traces drawn inside others end
+  at the same line unless their level is set back further, and draw on top.
+
+Blank styles take the defaults: device side and harness side `trapezoidal` and
+`round` for harnesses, `input` and `none` for channels, `none` and `round`
+for circuits. A `build.py` needs no edit; set the columns below to change them,
+for example `output` on the device side of a channel that leaves the device.
+Set a column only where the device breaks from the default; leave the rest out.
+
+**Added** Nine optional signals list columns set that art, for each of
+`harness`, `channel` and `circuit` traces:
+`{type}_trace_device_endpoint_style`, `{type}_trace_device_endpoint_color` and
+`{type}_trace_harness_endpoint_style`. Styles are `round`, `trapezoidal`
+(chamfered back corners), `square` (a plain rectangle),
+`input`, `output` (arrows the way the signal goes) or `none` (nothing drawn,
+not even the text); colors are `#rrggbb` or a color name. Give
+the harness values on every row of a connector and the channel values on every
+signal of a channel endpoint, the same each time. `signals_list.validate()` and
+`circuits_list.new()` raise when they differ, or for a value that is not a
+style or a color.
+
+```python
+signals_list.append(
+    channel_id="in1",
+    signal="pos",
+    connector_id="J1",
+    cavity=2,
+    channel_type=ch_type_ids["in"],
+    device_connector_mpn="XLR3F",
+    channel_trace_device_endpoint_style="output",     # same on every out1 row
+)
+```
 
 ### 2026-12-03 — #1625: BOM bubbles on the physical drawing
 
@@ -114,6 +366,17 @@ the available network editor is now a dropdown, like a node's. The error for a
 source part segment whose id has a different source of truth now says to set
 it back to "Source part", or rename it. Only the message changed. A `build.py`
 that copied the old message still works.
+
+### 2026-11-30 — #1609: adopted device nodes turn about Y, not Z
+
+**Behavior** `bundle_network_utils.adopt_device_nodes(network, flip=True)`
+now turns each adopted node 180° about its own Y axis. Before, it turned
+about Z. The node's X and Z are reversed and Y is kept. Before, X and Y
+were reversed and Z was kept.
+
+No call changes. A script that checks the adopted node's rotation, or
+that turned the node again about X to undo the old Z turn, must expect the
+Y turn instead.
 
 ### 2026-11-28 — branch 1578-make-refdes-markers-go-away (#1578): harness refdes lives on its segments
 

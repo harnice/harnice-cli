@@ -42,7 +42,7 @@ def blank_block_diagram_symbol_svg(contents_id):
     return f'''<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="{view_box}" data-bbox="{view_box}">
   <g id="{contents_id}" class="component device">
-    <text class="diagram-primitive" x="8" y="16" font-family="Helvetica" font-size="12pt" font-weight="normal" fill="black" fill-opacity="1" stroke="none" stroke-width="0.2mm" stroke-opacity="1" text-anchor="start" dominant-baseline="alphabetic" data-wrap-width="120" data-text="&quot;{{refdes}}&quot;">{{refdes}}</text>
+    <text class="diagram-primitive" x="8" y="16" font-family="Helvetica" font-size="8pt" font-weight="normal" fill="black" fill-opacity="1" stroke="none" stroke-width="0.2mm" stroke-opacity="1" text-anchor="start" dominant-baseline="alphabetic" data-wrap-width="120" data-text="&quot;{{refdes}}&quot;">{{refdes}}</text>
   </g>
   <g id="{contents_end}"></g>
 </svg>
@@ -978,6 +978,10 @@ def _build_harness_network_graph_from_block_diagram(root, parent_map):
                 nodes[nid] = {
                     "x": round(float(match["wx"]), 5),
                     "y": round(float(match["wy"]), 5),
+                    # A device connector: trace overlays draw the device's
+                    # side of each trace end here, from its signals list.
+                    "device_refdes": match["device_refdes"],
+                    "connector_name": match["device_connector"],
                 }
             return nid
         loc_key = _svg_wire_coord_key(wx, wy)

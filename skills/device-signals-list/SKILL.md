@@ -6,7 +6,7 @@ description: >-
   A channel type is electrical information only and must not specify a
   connector type. Use when the user asks for a signals list, device build
   instructions, or build.py from one pinout. A catalog of device part
-  numbers uses the part-family skill. Follow this skill when it is the best
+  numbers uses the device-family skill. Follow this skill when it is the best
   match. Do not ask which skill to follow. If the request is not clear, ask
   for clarification.
 ---
@@ -41,7 +41,7 @@ closing `%}`) means that file continues the page, under the same folder.
 The same pages are at https://harnice.io/ when you can reach the internet.
 
 This skill is one device. A catalog of device part numbers is
-`skills/part-family/SKILL.md`. That skill writes one device folder per SKU
+`skills/device-family/SKILL.md`. That skill writes one device folder per SKU
 and still writes each `build.py` the way this skill says. A body is
 `skills/cad/SKILL.md`. A missing channel type is
 `skills/channel-type/SKILL.md`.
@@ -377,6 +377,8 @@ the list stays in `config.yaml` and this script leaves it unread.
         channel_type=(id, lib_repo),  # lib_repo from repository_locations.csv
         device_connector_mpn=...,   # XOR
         harness_connector_mpn=...,  # XOR — exactly one of these two
+        # Trace end art: only where the device breaks from the default.
+        # channel_trace_device_endpoint_style="output",  # a channel that leaves the device
     )
     chtype.signals(channel_type)    # list of required signal names
     chtype.parse(val)
@@ -604,6 +606,13 @@ Prevention: copy the URL from my message or from the table I gave you.
 - No `from harnice` / `import harnice`. Names are already in the namespace.
 - Do not hand-write `signals.tsv`.
 - Additional columns are ok but discouraged due to consistency. If you need more columns, use data structures in build instructions.
+- Leave the trace endpoint columns (`{harness,channel,circuit}_trace_device_endpoint_style`,
+  `_color`, `_harness_endpoint_style`) out unless the device breaks from the
+  default: harness trapezoidal/round, channel input/none, circuit none/round. A
+  channel that leaves the device sets `channel_trace_device_endpoint_style="output"`.
+  A disconnect sets `harness_trace_device_endpoint_style="none"` and
+  `channel_trace_device_endpoint_style="none"` on its faces. Set a value on
+  every row of its connector (harness) or channel endpoint (channel).
 - Do not invent channel type ids. A new id is a row from the channel-type
   skill, and only after I agreed to add it.
 - A channel type is electrical information only. It must not specify a

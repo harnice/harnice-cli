@@ -8,8 +8,8 @@ description: >-
   chosen network, a formboard, a node move, or a backshell clock. A system
   revision uses the system-build skill. A device pinout uses the
   device-signals-list skill. Updating an older build.py to the current
-  build API uses the build-api-updates skill. A catalog of library SKUs, including a catalog
-  of devices, uses the part-family skill. Follow this skill when it is the
+  build API uses the build-api-updates skill. A catalog of library parts uses the
+  part-family skill; cables, cable-family; devices, device-family. Follow this skill when it is the
   best match. Do not ask which skill
   to follow. If the request is not clear, ask for clarification.
 ---
@@ -28,8 +28,10 @@ use them. Read it before you call. Do not invent a call, a signature,
 or a column.
 
 A system revision follows `skills/system/SKILL.md`. A device signals list
-follows `skills/device-signals-list/SKILL.md`. A catalog of library SKUs,
-including a catalog of devices, follows `skills/part-family/SKILL.md`.
+follows `skills/device-signals-list/SKILL.md`. A catalog of library parts follows
+`skills/part-family/SKILL.md`. A catalog of cables follows
+`skills/cable-family/SKILL.md`. A catalog of devices follows
+`skills/device-family/SKILL.md`.
 
 
 ## Why the script exists
@@ -516,7 +518,7 @@ The stock script does this:
    connector's device node,
    `<device_side_refdes>.<device_side_connector_id>`, to
    `<connector_group>.node`, whatever its source of truth, and turns it
-   180° about its Z axis to face the device.
+   180° about its Y axis to face the device.
 - `bundle_network_utils.raise_on_duplicate_node_ids` raises on two nodes
    with one name, whatever their source of truth.
 - `bundle_network_utils.end_all_segments_in_nodes` gives a free end a node.

@@ -477,8 +477,9 @@ def _run_console_server_only():
 
     # Same as the first window: do not mount process cwd; open the first
     # recent project if any, otherwise start with nothing mounted.
+    # "Open in new window" names the project to open instead.
     run_server(
-        rev_folder=None,
+        rev_folder=os.environ.get("HARNICE_OPEN_REV_FOLDER") or None,
         port=0,
         open_browser=False,
         native_window=False,

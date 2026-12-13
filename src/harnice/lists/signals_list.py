@@ -16,7 +16,40 @@ COLUMNS = [
     "connector_id",  # the connector that holds this signal; every signal of one endpoint uses the same connector
     "device_connector_mpn",  # manufacturer part number of the device-side connector; set this or harness_connector_mpn, not both, and use the same choice for every row of that connector
     "harness_connector_mpn",  # manufacturer part number of the harness-side connector; set this or device_connector_mpn, not both
+    # How trace overlays draw a trace's end at this device. Styles are round,
+    # trapezoidal (chamfered back corners), square, input, output (arrows the
+    # way the signal goes) or none (nothing drawn, not even the text). Blank is
+    # the default: harness trapezoidal on the
+    # device side and round on the harness side, channel input and none,
+    # circuit none and round. Colors are #rrggbb or a color
+    # name; blank fills the device-side art with the trace's color. Leave these
+    # blank unless the device breaks from the default.
+    "harness_trace_device_endpoint_style",  # harness traces at this connector: device-side art; the same on every row of the connector
+    "harness_trace_device_endpoint_color",  # harness traces at this connector: fill of the device-side art; the same on every row of the connector
+    "harness_trace_harness_endpoint_style",  # harness traces at this connector: harness-side art; the same on every row of the connector
+    "channel_trace_device_endpoint_style",  # channel traces of this channel endpoint: device-side art; the same on every signal of the endpoint
+    "channel_trace_device_endpoint_color",  # channel traces of this channel endpoint: fill of the device-side art; the same on every signal of the endpoint
+    "channel_trace_harness_endpoint_style",  # channel traces of this channel endpoint: harness-side art; the same on every signal of the endpoint
+    "circuit_trace_device_endpoint_style",  # the circuit trace of this signal: device-side art
+    "circuit_trace_device_endpoint_color",  # the circuit trace of this signal: fill of the device-side art
+    "circuit_trace_harness_endpoint_style",  # the circuit trace of this signal: harness-side art
 ]
+
+TRACE_ENDPOINT_STYLES = ("round", "trapezoidal", "square", "input", "output", "none")
+# A blank style cell reads as these, by trace type. A blank color stays blank:
+# the trace's own color.
+TRACE_ENDPOINT_DEFAULTS = {
+    "harness": {"device_style": "trapezoidal", "harness_style": "round"},
+    "channel": {"device_style": "input", "harness_style": "none"},
+    "circuit": {"device_style": "none", "harness_style": "round"},
+}
+# Each trace type's endpoint columns, and the rows that must agree on them.
+_TRACE_ENDPOINT_KINDS = ("harness", "channel", "circuit")
+_TRACE_ENDPOINT_COLUMNS = tuple(
+    f"{kind}_trace_{column}"
+    for kind in _TRACE_ENDPOINT_KINDS
+    for column in ("device_endpoint_style", "device_endpoint_color", "harness_endpoint_style")
+)
 
 _REQUIRED_ALWAYS = (
     "channel_id",
@@ -25,7 +58,86 @@ _REQUIRED_ALWAYS = (
     "cavity",
     "connector_id",
 )
-_OPTIONAL_COLUMNS = tuple(col for col in COLUMNS if col not in _REQUIRED_ALWAYS)
+_OPTIONAL_COLUMNS = tuple(
+    col for col in COLUMNS if col not in _REQUIRED_ALWAYS and col not in _TRACE_ENDPOINT_COLUMNS
+)
+
+
+def _trace_endpoints(rows, path):
+    """How trace overlays end traces at this device, from its signals list rows.
+
+    Returns ``{"harness": {connector_id: styles}, "channel": {(connector_id,
+    channel_id): styles}, "circuit": {(connector_id, cavity): styles}}``, each
+    ``styles`` a dict of ``device_style``, ``device_color`` and ``harness_style``,
+    a blank style read as its ``TRACE_ENDPOINT_DEFAULTS`` and a blank color left
+    blank.
+
+    **Raises:**
+    - `ValueError`: When rows of one connector (harness columns) or one channel
+      endpoint (channel columns) give different values, for a style that is not
+      one of ``TRACE_ENDPOINT_STYLES``, or for a color that is not a color.
+    """
+    from harnice.utils import appearance
+
+    out = {kind: {} for kind in _TRACE_ENDPOINT_KINDS}
+    for row in rows:
+        connector_id = (row.get("connector_id") or "").strip()
+        keys = {
+            "harness": connector_id,
+            "channel": (connector_id, (row.get("channel_id") or "").strip()),
+            "circuit": (connector_id, (row.get("cavity") or "").strip()),
+        }
+        for kind in _TRACE_ENDPOINT_KINDS:
+            # Blank styles are the defaults, so a blank cell and the default
+            # written out agree.
+            styles = {
+                "device_style": (row.get(f"{kind}_trace_device_endpoint_style") or "").strip()
+                or TRACE_ENDPOINT_DEFAULTS[kind]["device_style"],
+                "device_color": (row.get(f"{kind}_trace_device_endpoint_color") or "").strip(),
+                "harness_style": (row.get(f"{kind}_trace_harness_endpoint_style") or "").strip()
+                or TRACE_ENDPOINT_DEFAULTS[kind]["harness_style"],
+            }
+            for name in ("device_style", "harness_style"):
+                if styles[name] and styles[name] not in TRACE_ENDPOINT_STYLES:
+                    column = f"{kind}_trace_{name.replace('_style', '_endpoint_style')}"
+                    raise ValueError(
+                        f"{path}: {column} is {styles[name]!r} on connector {connector_id!r}; "
+                        f"use one of {', '.join(TRACE_ENDPOINT_STYLES)}, or leave it blank."
+                    )
+            color = styles["device_color"]
+            if color:
+                hex_color = appearance.normalize_color_into_rrggbb(color)
+                if not (
+                    isinstance(hex_color, str)
+                    and len(hex_color) == 7
+                    and hex_color.startswith("#")
+                    and all(ch in "0123456789abcdef" for ch in hex_color[1:])
+                ):
+                    raise ValueError(
+                        f"{path}: {kind}_trace_device_endpoint_color is {color!r} on connector "
+                        f"{connector_id!r}; use #rrggbb or a color name, or leave it blank."
+                    )
+            seen = out[kind].setdefault(keys[kind], styles)
+            if seen != styles:
+                owner = (
+                    f"connector {connector_id!r}" if kind == "harness"
+                    else f"channel {keys[kind][1]!r} on connector {connector_id!r}"
+                )
+                column_of = {
+                    "device_style": "device_endpoint_style",
+                    "device_color": "device_endpoint_color",
+                    "harness_style": "harness_endpoint_style",
+                }
+                different = "; ".join(
+                    f"{kind}_trace_{column_of[name]} is {seen[name]!r} on one row and {styles[name]!r} on another"
+                    for name in column_of
+                    if styles[name] != seen[name]
+                )
+                raise ValueError(
+                    f"{path}: the rows of {owner} disagree: {different}. A {kind} trace "
+                    "has one end there, so every row of it must give the same values."
+                )
+    return out
 
 
 def new():
@@ -59,6 +171,25 @@ def append(**kwargs):
     - `repeat_channel_id`: Which endpoint, when the channel is a passthrough with two ends. The two repeats must differ. Leave blank when the channel has one endpoint. Optional.
     - `device_connector_mpn`: Manufacturer part number of the device-side connector. Set this or ``harness_connector_mpn``, not both, and use the same choice for every row of that connector.
     - `harness_connector_mpn`: Manufacturer part number of the harness-side connector. Set this or ``device_connector_mpn``, not both.
+    - `harness_trace_device_endpoint_style`, `channel_trace_device_endpoint_style`,
+      `circuit_trace_device_endpoint_style`: How trace overlays draw the device-side
+      art at this end of harness, channel and circuit traces: ``round``,
+      ``trapezoidal``, ``square``, ``input``, ``output`` or ``none`` (nothing
+      drawn, not even the text). Blank is ``trapezoidal`` for harnesses,
+      ``input`` for channels and
+      ``none`` for circuits. Optional.
+    - `harness_trace_device_endpoint_color`, `channel_trace_device_endpoint_color`,
+      `circuit_trace_device_endpoint_color`: Fill of that device-side art,
+      ``#rrggbb`` or a color name. Blank is the trace's color. Optional.
+    - `harness_trace_harness_endpoint_style`, `channel_trace_harness_endpoint_style`,
+      `circuit_trace_harness_endpoint_style`: The harness-side art, as above.
+      Blank is ``round`` for harnesses and circuits and ``none`` for channels. Optional.
+
+      Leave these out unless the device breaks from the default, for example
+      ``channel_trace_device_endpoint_style="output"`` on a channel that leaves
+      the device, or ``"none"`` on a disconnect's faces. Give the harness values
+      on every row of a connector and the channel values on every signal of a
+      channel endpoint, the same each time: ``validate`` raises when they differ.
     """
     signals_path = fileio.path("signals list")
     if not os.path.exists(signals_path):
@@ -86,9 +217,17 @@ def read(path_to_signals_list=None):
     Use this when a device or system build needs the rows of a signals list: a path, a file key, or the signals list of the revision that is open.
 
     Return signals-list rows from a path, file key, or the current project list.
+    A blank trace endpoint style reads as its default (``TRACE_ENDPOINT_DEFAULTS``).
     """
     path = path_to_signals_list or "signals list"
-    return fileio.read_tsv(path)
+    rows = fileio.read_tsv(path)
+    for row in rows:
+        for kind, defaults in TRACE_ENDPOINT_DEFAULTS.items():
+            for name, column in (("device_style", "device_endpoint_style"), ("harness_style", "harness_endpoint_style")):
+                key = f"{kind}_trace_{column}"
+                if not (row.get(key) or "").strip():
+                    row[key] = defaults[name]
+    return rows
 
 
 def unique_connector_ids(rows=None, path_to_signals_list=None):
@@ -386,6 +525,8 @@ def validate(path=None, verbose=True):
                 f"Connector {connector_id!r} has mixed device_connector_mpn / "
                 "harness_connector_mpn values"
             )
+
+    _trace_endpoints(rows, path)
 
     seen_cavities = set()
     for row in rows:

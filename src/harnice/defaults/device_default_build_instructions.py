@@ -92,6 +92,17 @@ for connector_name in ["in1", "in2", "out1", "out2"]:
 #     harness_connector_mpn="XLR3M",
 # )
 #
+# How trace overlays draw trace ends at this device: leave these out unless
+# the device breaks from the default (harness trapezoidal/round, channel
+# input/none, circuit none/round). Styles: round, trapezoidal, square, input, output
+# (arrows the way the signal goes), none. Give harness_* the same on every
+# row of a connector and channel_* the same on every signal of a channel
+# endpoint. For example, a channel that leaves the device:
+#     channel_trace_device_endpoint_style="output",
+# or a disconnect's faces, which have no device-side art:
+#     harness_trace_device_endpoint_style="none",
+#     channel_trace_device_endpoint_style="none",
+#
 # Define the physical model of your device in this section. Choose from
 # default macros or import your own STEP file. 
 # Each macro saves with fileio.path("body"), the device's body.step.

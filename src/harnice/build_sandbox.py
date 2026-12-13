@@ -51,12 +51,14 @@ _FALLBACK_UTILS = (
     "circuit_utils",
     "library_utils",
     "note_utils",
+    "part_drawing",
     "pdf_drawings_utils",
     "physical_body",
     "step_utils",
     "svg_utils",
     "system_symbol_utils",
     "system_utils",
+    "trace_overlays",
 )
 
 _PUBLIC_GLOBALS_CACHE = None

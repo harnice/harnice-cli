@@ -64,6 +64,8 @@ def file_structure():
         # view shows one of them at a time.
         "contexts": {},
         "instance_data": {},
+        # trace_overlays.draw writes {name}.svg here.
+        "trace_overlays": {},
         "lists": {
             "bom.tsv": "bom",
             "circuits.tsv": "circuits list",
@@ -262,10 +264,12 @@ def build():
     channel_map.new()
 
     # run build instructions
-    from harnice.utils import pdf_drawings_utils, svg_utils
+    from harnice.utils import pdf_drawings_utils, svg_utils, trace_overlays
 
     pdf_drawings_utils.reset_pdf_generator_runs()
     svg_utils.trace_overlay_style.reset()
+    # Only overlays this build draws are left for the console and the drawings.
+    trace_overlays.clear()
     try:
         build_sandbox.run_path(fileio.path("build instructions"))
 
@@ -279,10 +283,11 @@ def build():
         # compile the external ICD from external interface flag
         generate_icd()
 
-        # Append derived trace overlays under ``applied-traces`` (``channel_traces`` / ``circuit_traces``).
-        # Prior derived layers are stripped first. Stroke, spacing, and label
-        # size come from svg_utils.trace_overlay_style, which the script may
-        # have changed before a PDF copy and then put back.
+        # Append derived trace overlays under ``applied-traces`` (``channel_traces`` /
+        # ``circuit_traces`` / ``harness_traces``). Prior derived layers are stripped
+        # first. When the build instructions drew any skinny- overlay, the layers are
+        # those overlays. Otherwise (build instructions written before
+        # trace_overlays) they are drawn here from svg_utils.trace_overlay_style.
         with open(bd_path, "r", encoding="utf-8") as f:
             svg_diagram = f.read()
         original_svg = svg_diagram
@@ -349,7 +354,13 @@ def build():
             return svg_text if inserted is None else inserted
 
         svg_diagram = ensure_system_boundary_rect(svg_diagram)
-        svg_diagram = system_utils.apply_block_diagram_trace_overlays(svg_diagram)
+        skinny_markup = [trace_overlays.read_markup(n) for n in trace_overlays.SKINNY_NAMES]
+        if any(markup is not None for markup in skinny_markup):
+            svg_diagram = block_diagram_utils.replace_block_diagram_applied_traces(
+                svg_diagram, *[markup or "" for markup in skinny_markup]
+            )
+        else:
+            svg_diagram = system_utils.apply_block_diagram_trace_overlays(svg_diagram)
         try:
             svg_diagram = block_diagram_utils.canonical_svg_text(svg_diagram)
         except ET.ParseError:
@@ -357,6 +368,8 @@ def build():
 
         if svg_diagram != original_svg:
             fileio.atomic_write_text(bd_path, svg_diagram)
+        # The overlays were drawn before this write; they match the diagram as written.
+        trace_overlays.mark_current()
 
         from harnice.utils import physical_assembly
 

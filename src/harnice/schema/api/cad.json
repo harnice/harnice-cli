@@ -1,12 +1,12 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.10/src/harnice/schema/api/cad.json",
-  "version": "0.12.10",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.1/src/harnice/schema/api/cad.json",
+  "version": "0.13.1",
   "title": "Harnice build API: cad",
   "description": "Public functions of harnice.utils.cad. A build.py calls them as cad.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "cad",
   "python_module": "harnice.utils.cad",
   "topics": [
-    "Device bodies"
+    "Device bodies and part models"
   ],
   "functions": [
     {
@@ -57,6 +57,93 @@
           "uuid",
           "distance"
         ]
+      }
+    },
+    {
+      "id": "cad.revolve",
+      "summary": "Make a round solid by spinning ``(x, radius)`` stations about the X axis.",
+      "description": "Use it for round parts: connectors, backshells, plugs. Stations run in\norder along +X. ``part_drawing.revolve`` takes the same stations, so the\ndrawing and the STEP match.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "description": "From ``new``."
+          },
+          "stations": {
+            "type": "array",
+            "description": "``(x, radius)`` pairs, inches. At least two. Every radius greater than zero."
+          }
+        },
+        "required": [
+          "model",
+          "stations"
+        ]
+      },
+      "returns": {
+        "description": "The new solid, also added to the model."
+      }
+    },
+    {
+      "id": "cad.prism",
+      "summary": "Make a solid from a ``(y, z)`` outline, extruded from ``x0`` to ``x1``.",
+      "description": "Use it for rectangular parts and features along the X axis: a D-sub\nshell, a flange, a latch. ``extrude`` always starts at the origin; this\none starts at ``x0``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "description": "From ``new``."
+          },
+          "x0": {
+            "type": "number",
+            "description": "Where the solid starts along X, inches."
+          },
+          "x1": {
+            "type": "number",
+            "description": "Where the solid ends along X, inches. Greater than ``x0``."
+          },
+          "profile": {
+            "type": "array",
+            "description": "At least three ``(y, z)`` corners, inches, as seen looking along X."
+          }
+        },
+        "required": [
+          "model",
+          "x0",
+          "x1",
+          "profile"
+        ]
+      },
+      "returns": {
+        "description": "The new solid, also added to the model."
+      }
+    },
+    {
+      "id": "cad.sweep",
+      "summary": "Make a round tube that follows ``points``, with a radius at each point.",
+      "description": "Use it for an angled backshell or any round body that bends. A sharp\nbend pinches; put two or three points around a bend. Keep the bend\nradius larger than the tube radius, or the inside of the bend folds\nover itself.\n``part_drawing.sweep`` takes the same points and radii.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "description": "From ``new``."
+          },
+          "points": {
+            "type": "array",
+            "description": "Centerline points, ``(x, y, z)`` or ``(x, y)`` inches. At least two."
+          },
+          "radii": {
+            "type": "array",
+            "description": "Radius at each point, inches. Same length as ``points``."
+          }
+        },
+        "required": [
+          "model",
+          "points",
+          "radii"
+        ]
+      },
+      "returns": {
+        "description": "The new solid, also added to the model."
       }
     },
     {

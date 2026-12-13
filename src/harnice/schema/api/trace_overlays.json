@@ -1,0 +1,403 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.1/src/harnice/schema/api/trace_overlays.json",
+  "version": "0.13.1",
+  "title": "Harnice build API: trace_overlays",
+  "description": "Public functions of harnice.utils.trace_overlays. A build.py calls them as trace_overlays.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "trace_overlays",
+  "python_module": "harnice.utils.trace_overlays",
+  "topics": [
+    "Trace Overlays"
+  ],
+  "functions": [
+    {
+      "id": "trace_overlays.skinny_channels",
+      "summary": "Use this when a system build should draw every channel in thin traces.",
+      "description": "Draws the ``skinny-channels`` overlay: every harness-channel and the multi-channel junctions.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "style": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``line_width``, ``lane_width``, ``font_size``, ``min_label_length`` and ``min_turn_radius``, in points, as in ``draw``. A key left out comes from ``SKINNY_STYLE``.",
+            "default": null
+          }
+        },
+        "required": []
+      },
+      "returns": {
+        "type": "object",
+        "description": "``{\"svg\": path}``."
+      }
+    },
+    {
+      "id": "trace_overlays.skinny_circuits",
+      "summary": "Use this when a system build should draw every circuit in thin traces.",
+      "description": "Draws the ``skinny-circuits`` overlay: every circuit.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "style": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``line_width``, ``lane_width``, ``font_size``, ``min_label_length`` and ``min_turn_radius``, in points, as in ``draw``. A key left out comes from ``SKINNY_STYLE``.",
+            "default": null
+          }
+        },
+        "required": []
+      },
+      "returns": {
+        "type": "object",
+        "description": "``{\"svg\": path}``."
+      }
+    },
+    {
+      "id": "trace_overlays.skinny_harnesses",
+      "summary": "Use this when a system build should draw every harness in thin traces.",
+      "description": "Draws the ``skinny-harnesses`` overlay: every harness.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "style": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``line_width``, ``lane_width``, ``font_size``, ``min_label_length`` and ``min_turn_radius``, in points, as in ``draw``. A key left out comes from ``SKINNY_STYLE``.",
+            "default": null
+          }
+        },
+        "required": []
+      },
+      "returns": {
+        "type": "object",
+        "description": "``{\"svg\": path}``."
+      }
+    },
+    {
+      "id": "trace_overlays.draw",
+      "summary": "Use this when a system build should draw a trace overlay.",
+      "description": "``tree`` says what is drawn on each segment and what is drawn inside what::\n\n    {segment id: {instance name: {instance drawn inside it: {...}}}}\n\nOn each segment, the traces listed straight under it sit side by side, and\nthe traces listed under a trace are packed side by side inside its lane. On\neach segment a trace is drawn wide enough to hold what it carries there, and\nit tapers where that changes from one segment to the next. At a connector,\na trace and its label start just past the label of the trace it is drawn\ninside, closer together where the segment is too short. A trace is\ndrawn over exactly the segments it is listed on, and may sit under a\ndifferent trace (or none) on each. Listed over its whole route, it is drawn\nas it would be on its own: a harness with its junction dots, a\nharness-channel with its passthrough crossings, a channel as its\nharness-channels. Listed over part of it, it is drawn over those segments\nonly, split at every branch. An instance whose value is ``combine(...)`` is\nnot drawn on that segment; the combined trace is drawn in its place. Where\ntwo or more of the instances it stands for end at one connector, or one that\ncarries on through the device to its other connector, each is drawn on its\nown there, with its own label, up to where it joins the combined trace\n(harnesses, which have no end names, are not).\n\nWhen nothing is drawn inside anything, a harness whose design exists and that\nhas a ``bom_line_number`` gets that number in a circle on its refdes labels.\nCall ``instances.assign_bom_line_numbers()`` first. A harness with no segment\nas long as ``min_label_length`` then gets one refdes label, where it has the\nmost room.\n\n``setbacks`` end traces back from the device connectors they end at, along\nthe trace, one distance for each level of hierarchy. Every end of a level\nis set back that far from its connector, so traces of one level end on one\nline::\n\n    setbacks={1: 20, 2: 30}   # traces listed straight under a segment end\n                              # 20 pt back from the connector; those inside\n                              # them 30 pt back\n\nA level not listed ends at the connector. The distance is measured along the trace through its\nturns; an end that would land partway round a turn goes to the nearer end\nof the turn. The two ends of a trace give up at most 90% of it between them.\nA passthrough crossing runs to where its traces now start. A breakout grows\nto hold its set-back labels where the segment has room.\n\nAt a device connector, each trace ends flat on the connector point, with\nconnector art on each side of that mating line: the device's and the\nharness's. This holds for every overlay, the ``skinny-`` ones too. The\ndevice's signals list sets the art for harness, channel and circuit traces\n(see ``signals_list.COLUMNS``): ``round`` (a half-round back),\n``trapezoidal`` (a back with chamfered corners), ``square`` (a plain\nrectangle), ``input``, ``output`` or\n``none`` (nothing drawn, not even the end label), and a fill for the\ndevice's art. Left blank, the device and harness sides are ``trapezoidal`` and\n``round`` for a harness, ``input`` and ``none`` for a channel, and\n``none`` and ``round`` for a circuit, and the fill is the trace's color.\n\nWhere a trace ends is its mating line. The harness's art runs back over\nthe trace from it, with the end label inside; the device's art runs on\ntoward the device from it, with what the device calls that end: its\nconnector for a harness, its channel for a channel, its contact for a\ncircuit. The two meet on a line square to the wire, and each text starts\nagainst that line and runs away from it.\n``input`` and ``output`` say which way the signal goes: on the device, a\nblock arrow into the device or out of it, its head crossing the mating\nline for an output; on the harness, a tag pointed away from the device\n(input) or a chevron pointed into it, crossing the mating line, with a\nnotched back (output). The side whose point crosses the line is drawn on\ntop. A style of ``none`` draws nothing there, not even the text. The art is as wide as its\ntrace, but never narrower than its text, and as long as its text; its\nround, chamfered or pointed back keeps its shape at any width. Every trace\ndraws its own art at its own end; traces drawn inside others end at the\nsame line unless their level is set back further, and are drawn on top. A\nlabelled end that is not at a device connector has a square label over the\ntrace.\n\nThe overlay paints, bottom to top: traces by level, highest in the\nhierarchy first so the levels below are drawn over them; passthrough\ncrossings; junction dots; midpoint labels, highest level first; end art,\nhighest level first. It is shown over the block diagram's devices only,\nwith no wires, buses, mating connectors or harness labels.\n\nWrites ``trace_overlays/{name}.svg``, stamped with the block diagram it was\ndrawn on so the console can tell when it is out of date. Each\ntrace group carries ``data-harnice-sources``: the instance names it stands\nfor. When nothing is drawn inside anything, traces at the same formatting\nshare lanes and traces at different formatting may sit on top of each other.\nWhen something is, every segment's lanes are laid out as one tree and every\ntrace turns on the same circles (the largest ``min_turn_radius``).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Overlay name: letters, digits, ``_``, ``.`` and ``-``. Names starting ``skinny-`` are kept for ``skinny-channels``, ``skinny-circuits`` and ``skinny-harnesses``."
+          },
+          "tree": {
+            "type": "object",
+            "description": "``{segment id: {instance name: {...}}}``. Instances must be harnesses, harness-channels, circuits or channels. The inner value is what is drawn inside the instance, or ``combine(...)``."
+          },
+          "formats": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Formatting by item type, ``{item type: {\"line_width\": ...}}``, with the same keys as the arguments below. ``\"junction\"`` sets the junction traces. What a type leaves out comes from the arguments below.",
+            "default": null
+          },
+          "junctions": {
+            "type": "boolean",
+            "description": "Also draw the channel-level multi-channel junctions, as ``skinny_channels`` does, side by side with the top-level traces.",
+            "default": false
+          },
+          "line_width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace thickness, points. Default ``DEFAULTS[\"line_width\"]``.",
+            "default": null
+          },
+          "lane_width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distance between neighbouring lanes, center to center, points.",
+            "default": null
+          },
+          "font_size": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Label size, points.",
+            "default": null
+          },
+          "min_label_length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shortest span that gets a midpoint label, points.",
+            "default": null
+          },
+          "min_turn_radius": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Smallest circle a trace turns on at a node, points.",
+            "default": null
+          },
+          "print_scale": {
+            "type": "number",
+            "description": "Scale of the sheet the overlay is printed on. Sizes are divided by it so they print at the size given.",
+            "default": 1
+          },
+          "setbacks": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``{level: points}`` back from the connector. Level 1 is the traces listed straight under a segment, 2 those inside them, and so on.",
+            "default": null
+          }
+        },
+        "required": [
+          "name",
+          "tree"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "``{\"svg\": path}``."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "For a bad name, an overlay already drawn this build, an unknown segment or instance, an item type that cannot be drawn, an instance listed twice on one segment, traces drawn inside each other, or a setback level below 1 or distance that is negative."
+        },
+        {
+          "type": "TypeError",
+          "description": "For setbacks that are not a dict of whole-number levels to distances."
+        }
+      ]
+    },
+    {
+      "id": "trace_overlays.combine",
+      "summary": "Use this when a trace overlay should draw several instances as one trace.",
+      "description": "Returns a marker. Give it to an instance in the tree passed to ``draw``, in\nplace of what is drawn inside that instance::\n\n    tree[segment][harness][harness_channel] = trace_overlays.combine(\"type 2 signals\")\n\nOn that segment the instance is not drawn. One trace named ``into`` is drawn\nfor every instance marked with that name under the same parent. The same\nname under two harnesses is one trace in each. An instance can be combined\non some segments and drawn on its own on others. Instances added to the\nmarker, as to any other instance's dict, are drawn inside the combined trace;\nuse a copy of the marker on each segment then.\n\nThe instances of one trace must share one item type, and the trace uses that\ntype's formatting. Passthrough crossings are not drawn for it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "into": {
+            "type": "string",
+            "description": "Name of the combined trace, shown as its label."
+          },
+          "appearance": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Appearance of the combined trace, for example ``{\"base_color\": \"#E24B4A\"}``. None uses the color its first instance (in instances-file order) has on its own. Markers of one trace that give an appearance must give the same one.",
+            "default": null
+          }
+        },
+        "required": [
+          "into"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "The marker."
+      }
+    },
+    {
+      "id": "trace_overlays.segments",
+      "summary": "Use this when a trace overlay tree needs every segment of the block diagram.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "returns": {
+        "type": "array",
+        "description": "Segment ids (harness wire and bus ids), in the same order every build."
+      }
+    },
+    {
+      "id": "trace_overlays.on_segment",
+      "summary": "Use this when a trace overlay tree needs the instances routed over one segment.",
+      "description": "An instance is on a segment when it is drawn over it on its own: a\nharness-channel or circuit along its path, a harness over its own runs, a\nchannel over its harness-channels. Filters work as in ``select``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "segment": {
+            "type": "string",
+            "description": "Segment id, from ``segments``."
+          },
+          "item_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Keep only this item type. None keeps every type.",
+            "default": null
+          },
+          "where": {
+            "description": "Keep only rows for which ``where(row)`` is true.",
+            "default": null
+          }
+        },
+        "required": [
+          "segment"
+        ]
+      },
+      "returns": {
+        "type": "array",
+        "description": "Instance names, in instances-file order."
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "For a segment that is not on the block diagram."
+        }
+      ]
+    },
+    {
+      "id": "trace_overlays.select",
+      "summary": "Use this when a trace overlay needs the names of the instances that match some rules.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "item_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Keep only this item type. None keeps every type.",
+            "default": null
+          },
+          "where": {
+            "description": "Keep only rows for which ``where(row)`` is true.",
+            "default": null
+          }
+        },
+        "required": []
+      },
+      "returns": {
+        "type": "array",
+        "description": "Instance names, in instances-file order."
+      }
+    },
+    {
+      "id": "trace_overlays.channels_tree",
+      "summary": "Use this when a build should draw every channel trace, as ``skinny_channels`` does.",
+      "description": "Draw it with ``junctions=True`` to add the multi-channel junctions.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "returns": {
+        "type": "object",
+        "description": "Every harness-channel, on each segment it is routed over."
+      }
+    },
+    {
+      "id": "trace_overlays.circuits_tree",
+      "summary": "Use this when a build should draw every circuit trace, as ``skinny_circuits`` does.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "returns": {
+        "type": "object",
+        "description": "Every circuit, on each segment it is routed over."
+      }
+    },
+    {
+      "id": "trace_overlays.harnesses_tree",
+      "summary": "Use this when a build should draw every harness trace, as ``skinny_harnesses`` does.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "returns": {
+        "type": "object",
+        "description": "Every harness, on each segment of its runs."
+      }
+    },
+    {
+      "id": "trace_overlays.path",
+      "summary": "Use this when code needs the file a trace overlay is written to.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Overlay name."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "returns": {
+        "type": "string",
+        "description": "Path of ``trace_overlays/{name}.svg``."
+      }
+    }
+  ]
+}

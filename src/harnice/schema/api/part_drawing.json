@@ -1,0 +1,352 @@
+{
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.1/src/harnice/schema/api/part_drawing.json",
+  "version": "0.13.1",
+  "title": "Harnice build API: part_drawing",
+  "description": "Public functions of harnice.utils.part_drawing. A build.py calls them as part_drawing.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
+  "module": "part_drawing",
+  "python_module": "harnice.utils.part_drawing",
+  "topics": [
+    "Part drawings"
+  ],
+  "functions": [
+    {
+      "id": "part_drawing.new",
+      "summary": "Start an empty side view for part number ``pn``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pn": {
+            "type": "string",
+            "description": "The part number. It names the drawing group in the SVG."
+          }
+        },
+        "required": [
+          "pn"
+        ]
+      },
+      "returns": {
+        "description": "Pass it to the other functions in this module."
+      }
+    },
+    {
+      "id": "part_drawing.rect",
+      "summary": "Add a box from ``x0`` to ``x1`` and ``y0`` to ``y1``, inches.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "drawing": {
+            "description": "From ``new``."
+          },
+          "x0": {
+            "type": "number",
+            "description": "Left edge, inches."
+          },
+          "x1": {
+            "type": "number",
+            "description": "Right edge, inches. Greater than ``x0``."
+          },
+          "y0": {
+            "type": "number",
+            "description": "Bottom edge, inches."
+          },
+          "y1": {
+            "type": "number",
+            "description": "Top edge, inches. Greater than ``y0``."
+          },
+          "fill": {
+            "type": "string",
+            "description": "Fill color, a name or ``#RRGGBB``."
+          },
+          "stroke": {
+            "type": "string",
+            "description": "Outline color.",
+            "default": "#222222"
+          },
+          "stroke_width": {
+            "type": "number",
+            "description": "Outline width in pixels.",
+            "default": 1.5
+          }
+        },
+        "required": [
+          "drawing",
+          "x0",
+          "x1",
+          "y0",
+          "y1",
+          "fill"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "part_drawing.polygon",
+      "summary": "Add a closed shape through ``points``, each ``(x, y)`` inches.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "drawing": {
+            "description": "From ``new``."
+          },
+          "points": {
+            "type": "array",
+            "description": "At least three ``(x, y)`` corners, inches."
+          },
+          "fill": {
+            "type": "string",
+            "description": "Fill color, a name or ``#RRGGBB``."
+          },
+          "stroke": {
+            "type": "string",
+            "description": "Outline color.",
+            "default": "#222222"
+          },
+          "stroke_width": {
+            "type": "number",
+            "description": "Outline width in pixels.",
+            "default": 1.5
+          }
+        },
+        "required": [
+          "drawing",
+          "points",
+          "fill"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "part_drawing.circle",
+      "summary": "Add a circle centered on ``(x, y)``, inches.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "drawing": {
+            "description": "From ``new``."
+          },
+          "x": {
+            "type": "number",
+            "description": "Center, inches."
+          },
+          "y": {
+            "type": "number",
+            "description": "Center, inches."
+          },
+          "radius": {
+            "type": "number",
+            "description": "Radius, inches. Greater than zero."
+          },
+          "fill": {
+            "type": "string",
+            "description": "Fill color, a name or ``#RRGGBB``."
+          },
+          "stroke": {
+            "type": "string",
+            "description": "Outline color.",
+            "default": "#222222"
+          },
+          "stroke_width": {
+            "type": "number",
+            "description": "Outline width in pixels.",
+            "default": 1.5
+          }
+        },
+        "required": [
+          "drawing",
+          "x",
+          "y",
+          "radius",
+          "fill"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "part_drawing.revolve",
+      "summary": "Add the side view of a round body: ``(x, radius)`` stations about the axis.",
+      "description": "Takes the same stations as ``cad.revolve``. The outline runs along the\ntop at +radius and back along the bottom at -radius.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "drawing": {
+            "description": "From ``new``."
+          },
+          "stations": {
+            "type": "array",
+            "description": "``(x, radius)`` pairs, inches, in order along the axis."
+          },
+          "fill": {
+            "type": "string",
+            "description": "Fill color, a name or ``#RRGGBB``."
+          },
+          "stroke": {
+            "type": "string",
+            "description": "Outline color.",
+            "default": "#222222"
+          },
+          "stroke_width": {
+            "type": "number",
+            "description": "Outline width in pixels.",
+            "default": 1.5
+          }
+        },
+        "required": [
+          "drawing",
+          "stations",
+          "fill"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "part_drawing.sweep",
+      "summary": "Add the side view of a round tube that follows ``points``.",
+      "description": "Takes the same arguments as ``cad.sweep``, with every point at z = 0.\nAt each point the section is offset by its radius, square to the\ndirection halfway between the segment in and the segment out. A sharp\nbend therefore pinches; put two or three points around a bend. Keep the\nbend radius larger than the tube radius, or the inside of the bend\nfolds over itself.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "drawing": {
+            "description": "From ``new``."
+          },
+          "points": {
+            "type": "array",
+            "description": "Centerline points, ``(x, y)`` or ``(x, y, 0)``, inches."
+          },
+          "radii": {
+            "type": "array",
+            "description": "Radius at each point, inches."
+          },
+          "fill": {
+            "type": "string",
+            "description": "Fill color, a name or ``#RRGGBB``."
+          },
+          "stroke": {
+            "type": "string",
+            "description": "Outline color.",
+            "default": "#222222"
+          },
+          "stroke_width": {
+            "type": "number",
+            "description": "Outline width in pixels.",
+            "default": 1.5
+          }
+        },
+        "required": [
+          "drawing",
+          "points",
+          "radii",
+          "fill"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "part_drawing.line",
+      "summary": "Add a line from ``start`` to ``end``, each ``(x, y)`` inches.",
+      "description": "Use it for knurl, threads, and seams inside a body. A line is not part\nof the outline that ``flagnotes`` aims at.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "drawing": {
+            "description": "From ``new``."
+          },
+          "start": {
+            "type": "array",
+            "description": "``(x, y)`` inches."
+          },
+          "end": {
+            "type": "array",
+            "description": "``(x, y)`` inches."
+          },
+          "stroke": {
+            "type": "string",
+            "description": "Line color.",
+            "default": "#222222"
+          },
+          "stroke_width": {
+            "type": "number",
+            "description": "Line width in pixels.",
+            "default": 1.0
+          }
+        },
+        "required": [
+          "drawing",
+          "start",
+          "end"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      }
+    },
+    {
+      "id": "part_drawing.flagnotes",
+      "summary": "Flagnote ``csys_children`` for the outline drawn so far.",
+      "description": "A ray leaves ``center`` at each angle. Its leader ends at the farthest\nplace the ray crosses any drawn shape, so it lands on the outside\noutline. Every balloon sits on one circle, ``offset`` inches past the\nfarthest leader, so no balloon is on the part. An angle whose ray\nmisses every shape is skipped, and the rest are numbered in order.\nValues are cartesian ``x``/``y`` inches. Merge the result into\n``csys_children``.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "drawing": {
+            "description": "From ``new``, with its shapes already added."
+          },
+          "angles": {
+            "type": "array",
+            "description": "Degrees, counterclockwise from +X. Defaults to 0, 15, -15, 30, -30, ... 90, -90.",
+            "default": null
+          },
+          "offset": {
+            "type": "number",
+            "description": "Inches from the farthest leader out to the balloon circle.",
+            "default": 0.5
+          },
+          "center": {
+            "type": "array",
+            "description": "``(x, y)`` inches the rays leave from. Defaults to the middle of the drawn shapes. Pick a point inside the body for an L-shaped part.",
+            "default": null
+          }
+        },
+        "required": [
+          "drawing"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "description": "``leader_center``, ``flagnote-N``, and ``flagnote-N-leader_dest`` children."
+      }
+    },
+    {
+      "id": "part_drawing.save",
+      "summary": "Write the drawing as a 400 x 400 ``drawing.svg`` the part build reads.",
+      "description": "The shapes go inside ``{pn}-drawing-contents-start``, at their part-frame\nposition, with no transform.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "drawing": {
+            "description": "From ``new``, with its shapes added."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where to write, usually ``{rev folder}/drawing.svg``."
+          }
+        },
+        "required": [
+          "drawing",
+          "path"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      }
+    }
+  ]
+}

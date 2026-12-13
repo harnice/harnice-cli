@@ -3,6 +3,7 @@ import json
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 from harnice import fileio, cli, state
+from harnice.utils.svg_utils import TEXT_SIZE_PX
 
 
 default_desc = "TITLEBLOCK, PAPER SIZE, DESIGN"
@@ -40,8 +41,8 @@ def build():
         "logo_width": 200,
         "row_heights": [24, 24],
         "column_widths": [[264, 50, 84], [73, 126, 139, 60]],
-        "label_offset": [2, 7],
-        "key_offset_y": 16,
+        "label_offset": [2, 9],
+        "key_offset_y": 20,
         "cell_texts": [
             [
                 ("DESCRIPTION", "tblock-key-desc"),
@@ -95,8 +96,8 @@ def build():
             },
         )
 
-    def add_text(parent, x, y, text, size=8, anchor="start", bold=False, id=None):
-        style = f"font-size:{size}px;font-family:Arial"
+    def add_text(parent, x, y, text, anchor="start", bold=False, id=None):
+        style = f"font-size:{TEXT_SIZE_PX:.3f}px;font-family:Arial"
         if bold:
             style += ";font-weight:bold"
         attrs = {
@@ -128,8 +129,8 @@ def build():
                 "stroke-width": "0.5",
             },
         )
-        label_y_top = (p["outer_margin"] + p["inner_margin"]) / 2
-        label_y_bot = height - label_y_top
+        label_y_top = (p["outer_margin"] + p["inner_margin"]) / 2 + 4
+        label_y_bot = height - label_y_top + 8
         add_text(border_group, x_center, label_y_top, str(i + 1), anchor="middle")
         add_text(border_group, x_center, label_y_bot, str(i + 1), anchor="middle")
 
@@ -231,7 +232,6 @@ def build():
                     x_cursor + p["label_offset"][0],
                     y_cursor + p["label_offset"][1],
                     label,
-                    size=7,
                     bold=True,
                 )
             if key_id:
@@ -241,7 +241,6 @@ def build():
                     center_x,
                     y_cursor + p["key_offset_y"],
                     key_id,
-                    size=7,
                     anchor="middle",
                     id=key_id,
                 )

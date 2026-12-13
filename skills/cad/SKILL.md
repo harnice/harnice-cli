@@ -5,7 +5,7 @@ description: >-
   the user asks for a physical model, body.step, a device node, a rack
   chassis or enclosure, cad.new, sketch, extrude, or a system assembly.
   A device pinout uses the device-signals-list skill. A catalog of device
-  part numbers uses the part-family skill. System build.py uses the
+  part numbers uses the device-family skill. System build.py uses the
   system-build skill. Follow this skill when it is the best match. Do not
   ask which skill to follow. If the request is not clear, ask for
   clarification.
@@ -21,7 +21,7 @@ When you write a path to reference material, write it with respect to the librar
 
 This file is the procedure for a device solid and for posing those solids
 in a system. A catalog of device part numbers is
-`skills/part-family/SKILL.md`. When that family includes a body, each
+`skills/device-family/SKILL.md`. When that family includes a body, each
 device `build.py` contains the solid this skill describes. The page that
 explains the frames, the macros, and the `cad` calls is `cad.md` in the
 documentation folder.

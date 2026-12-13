@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.12.10/src/harnice/schema/index.json",
-  "version": "0.12.10",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.1/src/harnice/schema/index.json",
+  "version": "0.13.1",
   "title": "Harnice schema",
   "description": "Every schema file Harnice publishes. Paths are relative to this file. The files are generated from the Harnice code of the same version.",
   "files": [
@@ -95,6 +95,11 @@
       "description": "Public functions of harnice.utils.note_utils. A build.py calls them as note_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
     },
     {
+      "path": "api/part_drawing.json",
+      "title": "Harnice build API: part_drawing",
+      "description": "Public functions of harnice.utils.part_drawing. A build.py calls them as part_drawing.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
       "path": "api/passthrough_map.json",
       "title": "Harnice build API: passthrough_map",
       "description": "Public functions of harnice.lists.passthrough_map. A build.py calls them as passthrough_map.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
@@ -133,6 +138,11 @@
       "path": "api/system_utils.json",
       "title": "Harnice build API: system_utils",
       "description": "Public functions of harnice.utils.system_utils. A build.py calls them as system_utils.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
+    },
+    {
+      "path": "api/trace_overlays.json",
+      "title": "Harnice build API: trace_overlays",
+      "description": "Public functions of harnice.utils.trace_overlays. A build.py calls them as trace_overlays.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments."
     },
     {
       "path": "data/channel_map.schema.json",

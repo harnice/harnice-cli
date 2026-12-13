@@ -6,8 +6,8 @@ description: >-
   company file of connector and cable selection standards. Use when the user
   asks for system build instructions, a channel map, a passthrough route, or
   connector or cable selection rules. A harness revision uses the harness-build skill. A device
-  pinout uses the device-signals-list skill. A catalog of library SKUs,
-  including a catalog of devices, uses the part-family skill. Follow this
+  pinout uses the device-signals-list skill. A catalog of library parts uses the
+  part-family skill; cables, cable-family; devices, device-family. Follow this
   skill when it is the best match. Do not
   ask which skill to follow. If the request is not clear, ask for
   clarification.
@@ -27,7 +27,9 @@ use them. Read it before you call.
 
 A harness revision follows `skills/harness/SKILL.md`. A device signals
 list follows `skills/device-signals-list/SKILL.md`. A catalog of library
-SKUs, including a catalog of devices, follows `skills/part-family/SKILL.md`.
+parts follows `skills/part-family/SKILL.md`. A catalog of cables follows
+`skills/cable-family/SKILL.md`. A catalog of devices follows
+`skills/device-family/SKILL.md`.
 Arranging device solids
 follows `skills/cad/SKILL.md`. This script does not write `physical.json`
 or `assembly.step`.

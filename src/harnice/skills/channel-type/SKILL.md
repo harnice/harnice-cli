@@ -21,7 +21,7 @@ When you write a path to reference material, write it with respect to the librar
 Add one channel type, and only after I have agreed to add it. This file is
 the procedure. Then go back to the skill you came from and use the new id.
 One device is `skills/device-signals-list/SKILL.md`. A catalog of devices is
-`skills/part-family/SKILL.md`.
+`skills/device-family/SKILL.md`.
 
 Read `concepts/channel_types.md` for what a channel type is. The
 arguments of `chtype.signals` and `chtype.compatibles` are in

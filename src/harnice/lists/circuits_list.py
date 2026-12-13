@@ -1,6 +1,6 @@
 import os
 from harnice import fileio
-from harnice.lists import cached_tsv, channel_map, passthrough_map
+from harnice.lists import cached_tsv, channel_map, passthrough_map, signals_list
 from harnice.project_types import chtype
 from harnice.utils import system_utils
 
@@ -124,6 +124,9 @@ def new():
     def cached_signals_rows(path):
         if path not in signals_list_cache:
             signals_list_cache[path] = list(fileio.read_tsv(path))
+            # Rows of one connector or channel endpoint must agree on how its
+            # trace ends are drawn; raises when they do not.
+            signals_list._trace_endpoints(signals_list_cache[path], path)
         return signals_list_cache[path]
 
     def parse_connector_token(token):

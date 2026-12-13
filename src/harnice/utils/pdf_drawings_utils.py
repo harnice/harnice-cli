@@ -503,6 +503,84 @@ def page_svg_path(artifact_id: str, page_counter: int, page_name: str) -> str:
     )
 
 
+def carry_over_page_svgs(folder: str, pages: list[dict[str, Any]]) -> None:
+    """Keep each page's drawing when pages are renamed, reordered, or added.
+
+    Page files are named ``{position}-{name}-user-editable.svg``. ``page_order.json``
+    in ``folder`` (the macro's ``page_svgs/``) records the page names from the last run, in order. Each
+    page's old file is moved to its new filename:
+
+    - A page with the same name keeps its file, even if it moved.
+    - A renamed page takes the file of the page that was at its position, when
+      that old name is gone from the list.
+
+    An existing file at the new filename is never overwritten.
+    """
+    os.makedirs(folder, exist_ok=True)
+    record_path = os.path.join(folder, "page_order.json")
+    names = [page_name(p) for p in pages]
+
+    # Last run's names by position. Without a record, read them from the filenames.
+    old_by_position = {}
+    if os.path.isfile(record_path):
+        with open(record_path, "r", encoding="utf-8") as f:
+            old_names = json.load(f)
+        for position, name in enumerate(old_names, start=1):
+            old_by_position[position] = name
+    else:
+        for filename in sorted(os.listdir(folder)):
+            match = re.match(r"^(\d+)-(.+)-user-editable\.svg$", filename)
+            if match:
+                old_by_position.setdefault(int(match.group(1)), match.group(2))
+
+    old_path_by_name = {}
+    for position, name in old_by_position.items():
+        path = os.path.join(folder, f"{position}-{name}-user-editable.svg")
+        if os.path.isfile(path):
+            old_path_by_name[name] = path
+
+    sources = {}
+    for position, name in enumerate(names, start=1):
+        if name in old_path_by_name:
+            sources[position] = old_path_by_name[name]
+    for position, name in enumerate(names, start=1):
+        old_name = old_by_position.get(position)
+        if (
+            position not in sources
+            and old_name in old_path_by_name
+            and old_name not in names
+        ):
+            sources[position] = old_path_by_name[old_name]
+
+    # Move every file aside first so a swap of two pages cannot collide.
+    staged = {}
+    for position, source in sources.items():
+        target = os.path.join(
+            folder, f"{position}-{names[position - 1]}-user-editable.svg"
+        )
+        if source == target:
+            continue
+        if os.path.exists(target) and target not in sources.values():
+            print(
+                f"Harnice: kept {os.path.basename(target)}; "
+                f"{os.path.basename(source)} was not moved onto it"
+            )
+            continue
+        temp = source + ".moving"
+        os.replace(source, temp)
+        staged[temp] = target
+    for temp, target in staged.items():
+        if os.path.exists(target):
+            os.replace(temp, temp[: -len(".moving")])
+            continue
+        os.replace(temp, target)
+        print(f"Harnice: page drawing moved to {os.path.basename(target)}")
+
+    with open(record_path, "w", encoding="utf-8") as f:
+        json.dump(names, f, indent=2)
+        f.write("\n")
+
+
 def page_name(page: dict[str, Any]) -> str:
     """Page identity is ``text_replacements['tblock-key-pagedesc']``."""
     tr = page.get("text_replacements")
@@ -983,6 +1061,7 @@ def list_masters_from_mastercontents(artifact_id: str) -> list[str]:
 
 def pages_summary(artifact_id: str) -> list[dict[str, Any]]:
     setup = load_page_setup(artifact_id)
+    carry_over_page_svgs(page_svgs_dir(artifact_id), setup.get("pages", []))
     pages = []
     for i, page in enumerate(setup.get("pages", []), start=1):
         name = page_name(page) or f"page-{i}"

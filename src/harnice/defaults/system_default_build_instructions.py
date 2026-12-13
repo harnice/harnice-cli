@@ -306,12 +306,223 @@ instances.assign_bom_line_numbers()
 
 
 # ===========================================================================
+#                   DRAW TRACE OVERLAYS
+# ===========================================================================
+# Thin traces of every channel, circuit and harness; the console's Analyze mode
+# opens on skinny-channels. Change how each one
+# looks here. Every length is in points (125 * 72 / 96 is 125 diagram px).
+#   line_width: trace thickness
+#   lane_width: distance between neighbouring traces, center to center
+#   font_size: label size. A label's box is 1.64 times as tall, so a lane_width
+#     of at least that keeps neighbouring labels apart.
+#   min_label_length: shortest segment that gets a label
+#   min_turn_radius: smallest circle a trace turns on
+trace_overlays.skinny_channels(
+    style={
+        "line_width": 1.5,
+        "lane_width": 5,
+        "font_size": 3,
+        "min_label_length": 125 * 72 / 96,
+        "min_turn_radius": 2.25,
+    }
+)
+trace_overlays.skinny_circuits(
+    style={
+        "line_width": 1,
+        "lane_width": 4,
+        "font_size": 1.8,
+        "min_label_length": 125 * 72 / 96,
+        "min_turn_radius": 2.25,
+    }
+)
+trace_overlays.skinny_harnesses(
+    style={
+        "line_width": 1.5,
+        "lane_width": 5,
+        "font_size": 3,
+        "min_label_length": 125 * 72 / 96,
+        "min_turn_radius": 2.25,
+    }
+)
+
+# SIGNAL-FLOW; display channels over harnesses with channel type 2 combined into a single trace
+# Shown in the console under View > Analyze. Each harness is drawn with the
+# harness channels it carries inside it, as wide on each segment as what it
+# carries there.
+
+# 1. What to plot. {} plots the instance itself. combine() plots one trace for
+#    every instance given the same name, in place of those instances.
+instance_rows = {}
+instances_to_plot = {}
+for instance in instances.read():
+    instance_rows[instance.get("instance_name")] = instance
+    if (
+        instance.get("item_type") == "harness-channel"
+        and instance.get("this_channel_from_channel_type")
+        == str((2, "https://github.com/harnice/harnice-general-library"))
+    ):
+        instances_to_plot[instance.get("instance_name")] = trace_overlays.combine("type 2 signals")
+    elif instance.get("item_type") in ["harness", "harness-channel"]:
+        instances_to_plot[instance.get("instance_name")] = {}
+
+# 2. Where each one goes. Level 1 is drawn straight on the segment. "inside" is
+#    the column that names the instance a trace is drawn inside; a trace whose
+#    "inside" instance is not on the segment is drawn straight on the segment.
+#    Everything picked above needs a rule here, and a segment cannot skip a
+#    level: the build stops if a level has nothing to plot and something is left.
+hierarchy_rules = {
+    1: {"item_type": "harness", "inside": None},
+    2: {"item_type": "harness-channel", "inside": "harness"},
+}
+
+# 3. On each segment, place everything level by level until nothing is left.
+trace_construction = {}
+for segment in trace_overlays.segments():
+    trace_construction[segment] = {}
+    placed = {}
+    left_to_plot = []
+    for name in trace_overlays.on_segment(segment):
+        if name in instances_to_plot:
+            left_to_plot.append(name)
+    level = 1
+    while left_to_plot:
+        rule = hierarchy_rules.get(level, {})
+        left_before = len(left_to_plot)
+        for name in list(left_to_plot):
+            if instance_rows[name].get("item_type") != rule.get("item_type"):
+                continue
+            placed[name] = dict(instances_to_plot[name])
+            inside = instance_rows[name].get(rule["inside"])
+            if inside in placed:
+                placed[inside][name] = placed[name]
+            else:
+                trace_construction[segment][name] = placed[name]
+            left_to_plot.remove(name)
+        if len(left_to_plot) == left_before:
+            raise ValueError(
+                f"signal-flow: nothing on segment {segment} is at level {level} of "
+                f"hierarchy_rules, but these are left to plot: {left_to_plot}"
+            )
+        level += 1
+
+trace_overlays.draw(
+    "signal-flow",
+    trace_construction,
+    formats={
+        "harness": {"line_width": 6, "lane_width": 9, "font_size": 6 / 1.64, "min_turn_radius": 9},
+        "harness-channel": {"line_width": 3, "lane_width": 4.5, "font_size": 3, "min_turn_radius": 4.5},
+    },
+    min_label_length=125 * 72 / 96,
+    # End traces back from the connectors, in points along the trace, one
+    # distance per level, each from the connector.
+    # setbacks={1: 20, 2: 30},
+)
+
+# HARNESS-CHANNEL-CIRCUIT; display circuits over channels over harnesses
+# Also under View > Analyze: circuits inside the channels they belong to, inside
+# harnesses. No column names a circuit's channel, so work out what each trace is
+# drawn inside first. A channel can pass through one harness more than once, so
+# its ends have to match too.
+columns_shared_with_channel = [
+    "harness",
+    "channel_group",
+    "this_harness_from_device_refdes",
+    "this_harness_from_device_connector_name",
+    "this_harness_to_device_refdes",
+    "this_harness_to_device_connector_name",
+]
+harness_channel_of = {}
+for name, instance in instance_rows.items():
+    if instance.get("item_type") == "harness-channel":
+        key = tuple(instance.get(column) for column in columns_shared_with_channel)
+        harness_channel_of[key] = name
+
+drawn_inside = {}
+for name, instance in instance_rows.items():
+    if instance.get("item_type") == "harness":
+        drawn_inside[name] = None
+    elif instance.get("item_type") == "harness-channel":
+        drawn_inside[name] = instance.get("harness")
+    elif instance.get("item_type") == "circuit":
+        # A circuit to a multi-channel junction has no harness channel. It goes
+        # straight inside its harness.
+        key = tuple(instance.get(column) for column in columns_shared_with_channel)
+        drawn_inside[name] = harness_channel_of.get(key, instance.get("harness"))
+
+# On each segment, place each trace once what it is drawn inside is placed, until
+# nothing is left. One whose harness or channel is not on the segment is drawn
+# straight on the segment.
+trace_construction = {}
+for segment in trace_overlays.segments():
+    trace_construction[segment] = {}
+    placed = {}
+    left_to_plot = []
+    for name in trace_overlays.on_segment(segment):
+        if name in drawn_inside:
+            left_to_plot.append(name)
+    while left_to_plot:
+        left_before = len(left_to_plot)
+        for name in list(left_to_plot):
+            if drawn_inside[name] in placed:
+                inside = placed[drawn_inside[name]]
+            elif drawn_inside[name] in left_to_plot:
+                continue
+            else:
+                inside = trace_construction[segment]
+            placed[name] = {}
+            inside[name] = placed[name]
+            left_to_plot.remove(name)
+        if len(left_to_plot) == left_before:
+            raise ValueError(
+                f"harness-channel-circuit: on segment {segment}, these are drawn "
+                f"inside each other: {left_to_plot}"
+            )
+
+trace_overlays.draw(
+    "harness-channel-circuit",
+    trace_construction,
+    formats={
+        "harness": {"line_width": 6, "lane_width": 9, "font_size": 6 / 1.64, "min_turn_radius": 9},
+        "harness-channel": {"line_width": 3, "lane_width": 4.5, "font_size": 3, "min_turn_radius": 4.5},
+        "circuit": {"line_width": 1.5, "lane_width": 2.25, "font_size": 2.25 / 1.64, "min_turn_radius": 2.25},
+    },
+    min_label_length=125 * 72 / 96,
+)
+
+# The PDF sheets print at scale 1 with 4 pt labels, heavier lines and wider turns.
+# Only segments at least 150 diagram px long get a middle label.
+# On print-harnesses (and skinny-harnesses) that label is the harness refdes, with
+# its BOM line number in a circle when the harness design exists.
+trace_overlays.draw(
+    "print-channels",
+    trace_overlays.channels_tree(),
+    junctions=True,
+    line_width=3,
+    lane_width=6,
+    min_label_length=150 * 72 / 96,
+    min_turn_radius=9,
+)
+trace_overlays.draw(
+    "print-circuits",
+    trace_overlays.circuits_tree(),
+    line_width=1.5,
+    lane_width=6,
+    min_label_length=150 * 72 / 96,
+    min_turn_radius=9,
+)
+trace_overlays.draw(
+    "print-harnesses",
+    trace_overlays.harnesses_tree(),
+    line_width=4.5,
+    lane_width=9,
+    min_label_length=150 * 72 / 96,
+    min_turn_radius=9,
+)
+
+
+# ===========================================================================
 #              GENERATE OUTPUTS
 # ===========================================================================
-# Store the default trace layout styles into a variable to be used later when
-# generating the GUI block diagram layouts if desired.
-default_trace_overlay_style = dict(svg_utils.trace_overlay_style)
-
 generate_outputs = True  # change to False if you'd like to skip the outputs generation process
 if generate_outputs:
     print("Drawing the subsystem symbol, physical view, block diagram, and PDF...")
@@ -358,47 +569,35 @@ if generate_outputs:
         bom_bubbles=True,
     )
 
-    # Example of how to edit the trace layouts for various outputs. Copy and paste
-    # svg_utils.regenerate_trace_overlays and modify the style dict before a macro
-    # to modify that macro's trace layout appearance.
-    svg_utils.regenerate_trace_overlays(
-        style={
-            # 4 pt labels on a sheet at scale=1 (96 units per inch, so 4 pt =
-            # 4 / 0.75). Channel, circuit and harness traces all use this size.
-            "label_font_size": 4 / 0.75,
-            "harness_label_font_size": 4 / 0.75,
-            "segment_spacing": 1.5,
-            "stroke_width": 0.5 / 96,
-            "min_label_segment_length": None,
-            "network_segment_stroke_width": 1.8,
-            "network_segment_font_size": 11,
-            "network_node_radius": 2.2,
-            "network_node_font_size": 10,
-        },
-    )
-
-    # Block diagram sheet. Writes {artifact_id}-master.svg for the PDF generator.
-    # scale is the drawing scale. Each show_* flag is one of the old sheet
-    # checkboxes: True draws that layer, False hides it. show_harness_traces
-    # draws one trace per harness, as in the Analyze harnesses view; for a
-    # harness sheet, set it True and the channel and circuit traces False.
-    build_utils.run_macro(
-        "block-diagram-svg-exporter",
-        "macros/system_artifacts",
-        "https://github.com/harnice/harnice-general-library",
-        artifact_id="block-diagram-1",
-        scale=1,
-        show_boundary=True,
-        show_devices=True,
-        show_subsystems=True,
-        show_harnesses=True,
-        show_mating_connectors=True,
-        show_external_interface_flags=True,
-        show_harness_labels=True,
-        show_channel_traces=True,
-        show_circuit_traces=True,
-        show_harness_traces=False,
-    )
+    # Block diagram sheets: one for each trace overlay drawn above, in this
+    # order (block-diagram-1, -2, ...). Each writes {artifact_id}-master.svg for
+    # the PDF generator. scale is the drawing scale. Under its overlay a sheet
+    # shows only the devices: wires, buses, mating connectors and harness labels
+    # are hidden unless their show_* flag is True. Each show_* flag is one
+    # layer: True draws it, False hides it.
+    sheet_overlays = [
+        "print-channels",
+        "print-circuits",
+        "print-harnesses",
+        "signal-flow",
+        "harness-channel-circuit",
+        "skinny-channels",
+        "skinny-circuits",
+        "skinny-harnesses",
+    ]
+    for number, overlay in enumerate(sheet_overlays, start=1):
+        build_utils.run_macro(
+            "block-diagram-svg-exporter",
+            "macros/system_artifacts",
+            "https://github.com/harnice/harnice-general-library",
+            artifact_id=f"block-diagram-{number}",
+            scale=1,
+            overlays=[overlay],
+            show_boundary=False,
+            show_devices=True,
+            show_subsystems=True,
+            show_external_interface_flags=True,
+        )
 
     # Bill of materials. Each BOM line gets a total row. An instance listed
     # in bom_disclosure also gets its own row under it, with one column per key.
@@ -552,10 +751,6 @@ def connector_chooser():
                 "lib_rev_used_here": None,
             },
         )
-
-# Reset the trace overlay style to default saved earlier to set the gui trace
-# overlay style.
-svg_utils.trace_overlay_style.update(default_trace_overlay_style)
 
 # ===========================================================================
 #                  REMOVE UNUSED INSTANCE DATA

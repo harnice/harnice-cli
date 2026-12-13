@@ -34,10 +34,12 @@ Clone that repository. Read the description at the top of each `skills/*/SKILL.m
 Paste one of these into a chatbot. The chatbot opens the raw URL in the prompt and reads the whole file.
 
 1. [Device signals list](#device-signals-list-buildpy) — turn one pinout, ICD, or datasheet into device `build.py`
-2. [Part family](#part-family-library-skus) — encode a catalog of parts, cables, or devices into library SKUs
-3. [System build instructions](#system-build-instructions) — write or edit a system `build.py`
-4. [Harness build instructions](#harness-build-instructions) — write or edit a harness `build.py`, including layout
-5. [CAD](#cad) — write a device body, or arrange those bodies in a system
+2. [Part family](#part-family-library-skus) — encode a catalog of parts (connectors, backshells, terminals) into library SKUs
+3. [Cable family](#cable-family-library-skus) — encode a catalog of cables into library SKUs
+4. [Device family](#device-family-library-skus) — encode a catalog of devices into library SKUs
+5. [System build instructions](#system-build-instructions) — write or edit a system `build.py`
+6. [Harness build instructions](#harness-build-instructions) — write or edit a harness `build.py`, including layout
+7. [CAD](#cad) — write a device body, or arrange those bodies in a system
 
 ### Device signals list (`build.py`)
 
@@ -51,7 +53,7 @@ Paste this with one device's pinout, ICD, or datasheet attached, plus your chann
 
 The procedure is a skill in the Harnice command-line repository. It is not in this message.
 
-The pinout, ICD, datasheet, spreadsheet, screenshot, or a path to that file is already in this chat, or it is already in the device revision folder. If it is not, say so and stop. Do not read the skill until it is. A catalog of device part numbers is the part-family prompt. This prompt is one device.
+The pinout, ICD, datasheet, spreadsheet, screenshot, or a path to that file is already in this chat, or it is already in the device revision folder. If it is not, say so and stop. Do not read the skill until it is. A catalog of device part numbers is the device family prompt. This prompt is one device.
 
 https://github.com/harnice/harnice-cli
 
@@ -68,7 +70,7 @@ If you cannot read the whole file, say so and ask me to paste it. Do not write `
 
 ### Part family (library SKUs)
 
-Paste this with a catalog or how-to-order page attached and one sentence on the family and target folder, to get library parts, cables, or devices for every SKU.
+Paste this with the datasheet, the how-to-order page, and pictures of the part attached, and one sentence on the family and target folder, to get a library part for every SKU.
 
 <details class="prompt" markdown="1">
 <summary>Harnice part family</summary>
@@ -78,7 +80,7 @@ Paste this with a catalog or how-to-order page attached and one sentence on the 
 
 The procedure is a skill in the Harnice command-line repository. It is not in this message.
 
-The how-to-order page, drawing, photo, pinout, or a path to that file is already in this chat, or it is already in the library repository. If it is not, say so and stop. Do not read the skill until it is. One device pinout is the device signals list prompt. A catalog of device part numbers is this prompt.
+The datasheet, how-to-order page, drawing, photo, or a path to that file is already in this chat, or it is already in the library repository. If it is not, say so and stop. Do not read the skill until it is. A catalog of cables is the cable family prompt. A catalog of devices is the device family prompt.
 
 https://github.com/harnice/harnice-cli
 
@@ -89,6 +91,60 @@ If you cannot clone the repository, open this URL, read the entire file, and fol
 https://raw.githubusercontent.com/harnice/harnice-cli/main/skills/part-family/SKILL.md
 
 If you cannot read the whole file, say so and ask me to paste it. Do not write the part family until you have read the skill.
+````
+
+</details>
+
+### Cable family (library SKUs)
+
+Paste this with a cable catalog or how-to-order page attached and one sentence on the family and target folder, to get a library cable for every SKU.
+
+<details class="prompt" markdown="1">
+<summary>Harnice cable family</summary>
+
+````markdown
+# Harnice cable family
+
+The procedure is a skill in the Harnice command-line repository. It is not in this message.
+
+The how-to-order page, datasheet, or a path to that file is already in this chat, or it is already in the library repository. If it is not, say so and stop. Do not read the skill until it is. A catalog of parts is the part family prompt. A catalog of devices is the device family prompt.
+
+https://github.com/harnice/harnice-cli
+
+Clone that repository. Follow `skills/cable-family/SKILL.md`. The documentation is in the same clone at `src/harnice/docs/`. Start with `index.md`.
+
+If you cannot clone the repository, open this URL, read the entire file, and follow it:
+
+https://raw.githubusercontent.com/harnice/harnice-cli/main/skills/cable-family/SKILL.md
+
+If you cannot read the whole file, say so and ask me to paste it. Do not write the cable family until you have read the skill.
+````
+
+</details>
+
+### Device family (library SKUs)
+
+Paste this with a device catalog or how-to-order page and the pinouts attached, and one sentence on the family and target folder, to get a library device for every SKU.
+
+<details class="prompt" markdown="1">
+<summary>Harnice device family</summary>
+
+````markdown
+# Harnice device family
+
+The procedure is a skill in the Harnice command-line repository. It is not in this message.
+
+The how-to-order page, pinout, ICD, spreadsheet, or a path to that file is already in this chat, or it is already in the library repository. If it is not, say so and stop. Do not read the skill until it is. One device pinout is the device signals list prompt. A catalog of parts is the part family prompt.
+
+https://github.com/harnice/harnice-cli
+
+Clone that repository. Follow `skills/device-family/SKILL.md`. The documentation is in the same clone at `src/harnice/docs/`. Start with `index.md`.
+
+If you cannot clone the repository, open this URL, read the entire file, and follow it:
+
+https://raw.githubusercontent.com/harnice/harnice-cli/main/skills/device-family/SKILL.md
+
+If you cannot read the whole file, say so and ask me to paste it. Do not write the device family until you have read the skill.
 ````
 
 </details>
@@ -105,7 +161,7 @@ Paste this, naming the system revision and what the script should do, to write o
 
 The procedure is a skill in the Harnice command-line repository. It is not in this message.
 
-This message says the revision is a system, and what the script should do, or that revision is already open. If it does not, say so and stop. Do not read the skill until it does. A harness is a different skill. A device signals list is a different skill. A part family is a different skill, including a catalog of devices.
+This message says the revision is a system, and what the script should do, or that revision is already open. If it does not, say so and stop. Do not read the skill until it does. A harness is a different skill. A device signals list is a different skill. A part, cable, or device family is a different skill.
 
 https://github.com/harnice/harnice-cli
 
@@ -132,7 +188,7 @@ Paste this, naming the harness revision and what the script should do, to write 
 
 The procedure is a skill in the Harnice command-line repository. It is not in this message.
 
-This message says the revision is a harness, and what the script should do, or that revision is already open. If it does not, say so and stop. Do not read the skill until it does. A system is a different skill. A device signals list is a different skill. A part family is a different skill, including a catalog of devices.
+This message says the revision is a harness, and what the script should do, or that revision is already open. If it does not, say so and stop. Do not read the skill until it does. A system is a different skill. A device signals list is a different skill. A part, cable, or device family is a different skill.
 
 https://github.com/harnice/harnice-cli
 
@@ -159,7 +215,7 @@ Paste this, naming the shape and dimensions or which connectors fasten together,
 
 The procedure is a skill in the Harnice command-line repository. It is not in this message.
 
-This message says the device body to write, or which devices to fasten, or that revision is already open. If it does not, say so and stop. Do not read the skill until it does. A device signals list is a different skill. A catalog of device part numbers is the part-family skill. A system build.py is a different skill.
+This message says the device body to write, or which devices to fasten, or that revision is already open. If it does not, say so and stop. Do not read the skill until it does. A device signals list is a different skill. A catalog of device part numbers is the device-family skill. A system build.py is a different skill.
 
 https://github.com/harnice/harnice-cli
 

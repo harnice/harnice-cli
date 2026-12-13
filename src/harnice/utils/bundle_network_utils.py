@@ -1193,14 +1193,15 @@ def adopt_device_nodes(
 
     A device node's +X points out of the device face. A harness connector's
     +X points from its cable side toward its mating face, into the device.
-    With ``flip``, the node is turned 180° about its Z axis so a later
-    ``move_node`` by ``output_offset(connector, "3d-mate")`` moves the node
-    away from the device, not into it.
+    With ``flip``, the node is turned 180° about its Y axis (X and Z
+    reversed, Y kept) so a later ``move_node`` by
+    ``output_offset(connector, "3d-mate")`` moves the node away from the
+    device, not into it.
 
     ## Args
 
     - **input_network** — Network dict. A copy is returned; the input is not modified.
-    - **flip** — Turn each adopted node 180° about its own Z axis. Optional; defaults to ``True``.
+    - **flip** — Turn each adopted node 180° about its own Y axis. Optional; defaults to ``True``.
     - **instances** — Instance rows to read. Optional; defaults to ``instances.read()``.
     - **replace_existing** — What to do when ``<connector_group>.node`` is already a different node. ``True`` (the default): the device node wins, with a warning; segment ends on that node move to the device node's location, and that node is dropped. ``False``: rename anyway and leave both nodes, so ``raise_on_duplicate_node_ids`` reports the clash.
 

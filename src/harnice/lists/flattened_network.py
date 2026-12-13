@@ -1124,9 +1124,14 @@ def trace_layer_markup(
     segment_spacing=1.5,
     label_font_size=None,
     min_label_segment_length=None,
+    setback=0.0,
 ):
     """
     Raw ``draw_segments_across_paths`` markup for one item type.
+
+    ``setback`` starts every trace that far back from both of its ends, along
+    the trace, in network units (see ``end_setbacks`` on
+    ``draw_segments_across_paths``).
 
     ``input_instances`` optionally restricts the layer to that subset (matched on
     ``instance_name``); instances of other item types are ignored. Pass ``None``
@@ -1198,6 +1203,9 @@ def trace_layer_markup(
         for inst in instance_rows
         if network_has_path(inst.get("node_at_end_a"), inst.get("node_at_end_b"))
     ]
+    if setback > 0:
+        for inst in reachable:
+            inst["end_setbacks"] = {inst.get("node_at_end_a"): setback, inst.get("node_at_end_b"): setback}
     if not reachable:
         return ""
 

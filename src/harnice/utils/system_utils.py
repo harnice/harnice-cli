@@ -707,6 +707,52 @@ def placed_signals_list_path(refdes):
     return None
 
 
+# signals list path -> ((mtime, size), trace endpoints read from it).
+_TRACE_ENDPOINTS = {}
+
+
+def _trace_end_styles(refdes, connector_id, kind, channel_id="", cavity=""):
+    """How a trace's end at a placed device's connector is drawn, from that
+    device's signals list: ``{"device_style", "device_color", "harness_style"}``.
+
+    ``kind`` is ``harness``, ``channel`` or ``circuit``; a channel end is found
+    by ``channel_id`` and a circuit end by ``cavity``, both on ``connector_id``.
+    A channel or contact the list does not name takes another one's on the same
+    connector. Blank or missing styles are ``signals_list.TRACE_ENDPOINT_DEFAULTS``,
+    and a blank color is no color (the trace's).
+    """
+    from harnice.lists import signals_list
+
+    styles = {}
+    path = placed_signals_list_path(refdes)
+    if path:
+        stat = os.stat(path)
+        cached = _TRACE_ENDPOINTS.get(path)
+        if cached is None or cached[0] != (stat.st_mtime_ns, stat.st_size):
+            cached = ((stat.st_mtime_ns, stat.st_size), signals_list._trace_endpoints(fileio.read_tsv(path), path))
+            _TRACE_ENDPOINTS[path] = cached
+        key = {
+            "harness": connector_id,
+            "channel": (connector_id, channel_id),
+            "circuit": (connector_id, cavity),
+        }.get(kind)
+        found = cached[1].get(kind, {})
+        styles = found.get(key)
+        if styles is None and kind != "harness":
+            # A channel or contact the signals list does not name (a passthrough's
+            # imaginary channel): another one on the same connector.
+            styles = next((value for (connector, _name), value in found.items() if connector == connector_id), None)
+        styles = styles or {}
+    # The signals list already reads blank styles as its defaults; a device with
+    # no list, or a channel or contact it does not name, takes them too.
+    defaults = signals_list.TRACE_ENDPOINT_DEFAULTS.get(kind, {})
+    return {
+        "device_style": styles.get("device_style") or defaults.get("device_style", "none"),
+        "device_color": styles.get("device_color") or "",
+        "harness_style": styles.get("harness_style") or defaults.get("harness_style", "none"),
+    }
+
+
 # Color of a new harness line in the block diagram editor, and of a harness
 # trace when the harness instance has no appearance.
 DEFAULT_HARNESS_COLOR = "#3a6ea5"
@@ -1211,9 +1257,18 @@ def apply_overlay_route_filters(graph, instances):
     """Set ``route_segment_ids`` on each instance that names a harness.
 
     Instances with no harness name stay unfiltered so lane packing still sees
-    every channel that shares a bus segment.
+    every channel that shares a bus segment. An instance that already has
+    ``route_segment_ids`` keeps them. An instance with a ``route_via`` key
+    routes on those harness names instead of its own (``None``: any segment).
     """
     for inst in instances or []:
+        if inst.get("route_segment_ids") is not None:
+            continue
+        if "route_via" in inst:
+            allowed = overlay_route_segment_ids(graph, inst["route_via"])
+            if allowed is not None:
+                inst["route_segment_ids"] = allowed
+            continue
         names = []
         harness = (inst.get("harness") or "").strip()
         if harness:
@@ -1228,6 +1283,22 @@ def apply_overlay_route_filters(graph, instances):
     return instances
 
 
+def _harness_bom_circles():
+    """``{harness refdes: BOM line number}`` for each harness with a design and a number."""
+    designed = [
+        row.get("device_refdes")
+        for row in fileio.read_tsv("bom")
+        if row.get("harness") == "TRUE" and (row.get("design_exists") or "").strip().upper() == "TRUE"
+    ]
+    out = {}
+    for row in instances.read():
+        number = str(row.get("bom_line_number") or "").strip()
+        # "True" is an instance marked for the BOM with no number assigned yet.
+        if row.get("instance_name") in designed and number.isdigit():
+            out[row.get("instance_name")] = number
+    return out
+
+
 def block_diagram_harness_overlay_markup(
     instances,
     *,
@@ -1235,6 +1306,8 @@ def block_diagram_harness_overlay_markup(
     style=None,
     harnesses_only=False,
     width_scale=1,
+    harness_refdes=None,
+    drawing=None,
 ):
     """
     Return raw SVG markup for harness routing overlays (paths/labels) from the block diagram
@@ -1268,7 +1341,8 @@ def block_diagram_harness_overlay_markup(
     Its trace label is
     ``passthrough-{refdes}.{channel_id}:{channel_group}`` so Analyze highlight
     matches the harness hops. The crossing has no labels. Circuit instances
-    do not produce crossings.
+    do not produce crossings. A circuit end on a device connector with no
+    cavity is labelled ``?``.
 
     When both ends of a harness channel are the same connector, that hop is
     drawn as an out-and-back on the harness. The two passthrough channels that
@@ -1295,6 +1369,27 @@ def block_diagram_harness_overlay_markup(
       connector name, or ``NONAME``. They draw ``HARNESS_TRACE_WIDTH_SCALE``
       times wider than channel and circuit traces. Nothing else (junction overlays,
       passthrough crossings) is drawn.
+    - ``harness_refdes`` (list): With ``harnesses_only``, draw only these
+      harnesses. ``None`` draws every harness.
+    - ``drawing`` (dict): Resolved numbers from ``trace_overlays.draw``:
+      ``stroke_width`` (inches), ``segment_spacing``, ``label_font_size``,
+      ``min_label_segment_length`` (None sizes it from the diagram) and
+      ``min_turn_radius``, all in diagram units. When given, ``style`` and
+      ``width_scale`` are ignored and the global trace overlay style is not read.
+      Optional ``lane_layout`` is passed to ``draw_segments_across_paths``.
+      Optional ``layers`` (``{"crossings": [], "dots": [], "mid_labels": [],
+      "end_labels": []}``) is given the passthrough crossings, the junction
+      dots, the midpoint labels and the end labels, which are then left out of
+      the returned markup, so the caller can stack them.
+      Optional ``graph`` is routed over instead of the block diagram's network.
+      Optional ``end_setbacks``, ``{"harness": {refdes: {node: distance}},
+      "junction": {node: distance}}``, gives the harness traces and the
+      multi-channel junction traces this call makes their ``end_setbacks``
+      (see ``draw_segments_across_paths``); rows in ``instances`` carry their own.
+      A passthrough crossing to a set-back end runs to where that trace starts.
+      Optional ``paths_out`` (a dict) is filled with ``instances`` (the traces
+      this call would draw) and ``paths`` (each trace's segments), and nothing
+      is drawn.
 
     **Raises:**
     - ``FileNotFoundError``: If the block diagram SVG is missing.
@@ -1308,8 +1403,11 @@ def block_diagram_harness_overlay_markup(
             b = seg.get("node_at_end_b")
             if not a or not b:
                 continue
-            adj.setdefault(a, set()).add(b)
-            adj.setdefault(b, set()).add(a)
+            # Lists in block-diagram order, so walks do not depend on hashing.
+            if b not in adj.setdefault(a, []):
+                adj[a].append(b)
+            if a not in adj.setdefault(b, []):
+                adj[b].append(a)
         return adj
 
     def graph_for_harness_names(graph, harness_names):
@@ -1319,7 +1417,7 @@ def block_diagram_harness_overlay_markup(
         segments = (graph or {}).get("segments") or {}
         return {
             "nodes": (graph or {}).get("nodes") or {},
-            "segments": {sid: segments[sid] for sid in allowed if sid in segments},
+            "segments": {sid: seg for sid, seg in segments.items() if sid in allowed},
         }
 
     def harness_graph_path(adj, start, goal):
@@ -1616,8 +1714,16 @@ def block_diagram_harness_overlay_markup(
             for row in instances_file.read()
             if row.get("item_type") == "harness"
         }
+        # Only trace_overlays passes drawing. Nested, the label is under what the
+        # harness carries.
+        bom_circles = {}
+        label_every_harness = drawing is not None and drawing.get("lane_layout") is None
+        if label_every_harness:
+            bom_circles = _harness_bom_circles()
         out = []
         for refdes in sorted(spokes_by_harness):
+            if harness_refdes is not None and refdes not in harness_refdes:
+                continue
             spokes = spokes_by_harness[refdes]
             adj = harness_graph_adj(graph_for_harness_names(graph, [refdes]))
             name_of_node = {spoke["node"]: spoke["name"] for spoke in spokes}
@@ -1636,6 +1742,8 @@ def block_diagram_harness_overlay_markup(
                         "from_node_id": a_node,
                         "to_node_id": b_node,
                         "print_name": refdes,
+                        "bom_circle": bom_circles.get(refdes),
+                        "label_once": refdes if label_every_harness else None,
                         "print_name_at_end_a": name_of_node.get(a_node, ""),
                         "print_name_at_end_b": name_of_node.get(b_node, ""),
                         "appearance": harness_appearance,
@@ -1643,10 +1751,12 @@ def block_diagram_harness_overlay_markup(
                 )
         return out
 
+    # Spans built by trace_overlays carry their own segments and no harness.
     instances = [
         inst
         for inst in (instances or [])
         if _is_real_harness_refdes(inst.get("harness"))
+        or inst.get("route_segment_ids") is not None
     ]
 
     with open(fileio.path("block diagram"), "r", encoding="utf-8") as f:
@@ -1654,15 +1764,29 @@ def block_diagram_harness_overlay_markup(
     tree = block_diagram_utils._parse_block_diagram_svg_string(svg_body)
     root = tree.getroot()
     parent_map = block_diagram_utils._svg_build_parent_map(root)
-    graph = block_diagram_utils._build_harness_network_graph_from_block_diagram(
-        root, parent_map
-    )
+    graph = (drawing or {}).get("graph")
+    if graph is None:
+        graph = block_diagram_utils._build_harness_network_graph_from_block_diagram(
+            root, parent_map
+        )
 
     # A system built only from buses has no harness wires, but still has segments.
     if not graph["segments"]:
         raise ValueError(
             "No harness wire segments found in the block diagram (class wire harness-wire with id)."
         )
+
+    # A circuit end on a device connector with no cavity there (an imaginary
+    # passthrough channel, say) is labelled "?" rather than left blank.
+    for i, inst in enumerate(instances):
+        if (inst.get("item_type") or "").strip() != "circuit":
+            continue
+        for side, end in (("from", "a"), ("to", "b")):
+            if (inst.get(f"this_harness_{side}_device_refdes") or "").strip() and not (
+                inst.get(f"print_name_at_end_{end}") or ""
+            ).strip():
+                inst = dict(inst, **{f"print_name_at_end_{end}": "?"})
+        instances[i] = inst
 
     mcj_circuits = []
     overlay_instances = []
@@ -1676,8 +1800,18 @@ def block_diagram_harness_overlay_markup(
             mcj_circuits.append(inst)
         else:
             overlay_instances.append(inst)
+    end_setbacks = (drawing or {}).get("end_setbacks") or {}
+    if harnesses_only:
+        for i, inst in enumerate(overlay_instances):
+            given = (end_setbacks.get("harness") or {}).get(inst.get("harness"))
+            if given:
+                overlay_instances[i] = dict(inst, end_setbacks=given)
     if include_multi_ch_junction_overlays and not harnesses_only:
-        overlay_instances.extend(multi_ch_junction_overlay_instances(graph))
+        given = end_setbacks.get("junction")
+        overlay_instances.extend(
+            dict(inst, end_setbacks=given) if given else inst
+            for inst in multi_ch_junction_overlay_instances(graph)
+        )
     if mcj_circuits:
         overlay_instances.extend(
             multi_ch_junction_circuit_overlay_instances(graph, mcj_circuits)
@@ -1691,30 +1825,53 @@ def block_diagram_harness_overlay_markup(
     ys = [c["y"] for c in graph["nodes"].values()]
     span = max(max(xs) - min(xs), max(ys) - min(ys)) if xs else 1.0
     span = max(span, 1.0)
-    draw_style = svg_utils.trace_overlay_style(style)
+    if drawing is not None:
+        draw_style = drawing
+    else:
+        draw_style = svg_utils.trace_overlay_style(style)
     if draw_style.get("min_label_segment_length") is None:
         min_lab = max(15.0, span / 80.0)
+        # Channel and circuit labels are long names, so they need twice the room.
+        if not harnesses_only:
+            min_lab *= 2
     else:
         min_lab = float(draw_style["min_label_segment_length"])
 
     _stroke_in = float(draw_style["stroke_width"])
     _spacing = float(draw_style["segment_spacing"])
     _label_font = float(draw_style["label_font_size"])
-    if harnesses_only:
-        width_scale = HARNESS_TRACE_WIDTH_SCALE
-    # Wider traces (harnesses, channels) turn as tightly as circuit traces.
-    _min_turn = svg_utils._TRACE_MIN_TURN_RADIUS_SPACINGS * _spacing
-    # Lane spacing grows with the trace width so neighbouring lanes never overlap.
-    _stroke_in *= width_scale
-    _spacing *= width_scale
-    if harnesses_only:
-        # Label boxes as tall as a junction dot is wide (two trace widths),
-        # unless the style sets a size. A label box is its font size plus a
-        # 0.32x margin above and below.
-        _label_font = draw_style.get("harness_label_font_size") or (
-            2 * _stroke_in * 96 / 1.64
-        )
+    if drawing is not None:
+        _min_turn = float(drawing["min_turn_radius"])
+    else:
+        if harnesses_only:
+            width_scale = HARNESS_TRACE_WIDTH_SCALE
+        # Wider traces (harnesses, channels) turn as tightly as circuit traces.
+        _min_turn = svg_utils._TRACE_MIN_TURN_RADIUS_SPACINGS * _spacing
+        # Lane spacing grows with the trace width so neighbouring lanes never overlap.
+        _stroke_in *= width_scale
+        _spacing *= width_scale
+        if harnesses_only:
+            # Label boxes two trace widths tall,
+            # unless the style sets a size. A label box is its font size plus a
+            # 0.32x margin above and below.
+            _label_font = draw_style.get("harness_label_font_size") or (
+                2 * _stroke_in * 96 / 1.64
+            )
     endpoint_contacts = {}
+    paths_out = (drawing or {}).get("paths_out")
+    if paths_out is not None:
+        # trace_overlays works out nested lanes from every pass's paths first.
+        paths_out["instances"] = overlay_instances
+        paths_out["paths"] = {}
+        svg_utils.draw_segments_across_paths(
+            input_instances=overlay_instances,
+            input_network_2D=graph,
+            stroke_width=_stroke_in,
+            segment_spacing=_spacing,
+            paths_out=paths_out["paths"],
+        )
+        return ""
+    layers = (drawing or {}).get("layers")
     markup = svg_utils.draw_segments_across_paths(
         input_instances=overlay_instances,
         input_network_2D=graph,
@@ -1725,6 +1882,10 @@ def block_diagram_harness_overlay_markup(
         trace_group_opacity=1,
         endpoint_contacts=endpoint_contacts,
         min_turn_radius=_min_turn,
+        lane_layout=(drawing or {}).get("lane_layout"),
+        end_labels_out=layers["end_labels"] if layers is not None else None,
+        mid_labels_out=layers.get("mid_labels") if layers is not None else None,
+        dots_out=layers.get("dots") if layers is not None else None,
     )
     from harnice.lists import signals_list
 
@@ -1810,11 +1971,23 @@ def block_diagram_harness_overlay_markup(
         else:
             chord = (-math.degrees(math.atan2(dy, dx))) % 360.0
         trace_group = []
+        points = [
+            {"x": ax, "y": -ay, "tangent": contact_a.get("tangent", chord)},
+            {"x": bx, "y": -by, "tangent": contact_b.get("tangent", chord)},
+        ]
+        # Run on to where each trace starts, when that is past its contact.
+        for contact, first in ((contact_a, True), (contact_b, False)):
+            drawn = contact.get("drawn")
+            if drawn and drawn.get("set_back"):
+                # A trace set back from the connector: the crossing runs to
+                # where it now starts, along its direction there.
+                point = {"x": drawn["x"], "y": -drawn["y"], "tangent": drawn["tangent"]}
+                points[0 if first else -1] = point
+            elif drawn and math.hypot(drawn["x"] - contact["x"], drawn["y"] - contact["y"]) > 1e-9:
+                point = {"x": drawn["x"], "y": -drawn["y"], "tangent": contact["tangent"]}
+                points = [point] + points if first else points + [point]
         svg_utils.draw_styled_path(
-            [
-                {"x": ax, "y": -ay, "tangent": contact_a.get("tangent", chord)},
-                {"x": bx, "y": -by, "tangent": contact_b.get("tangent", chord)},
-            ],
+            points,
             _stroke_in,
             svg_utils._resolved_trace_appearance(sample_by_group[group], {}),
             trace_group,
@@ -1857,6 +2030,9 @@ def block_diagram_harness_overlay_markup(
         )
     crossing = "\n".join(chunk for chunk in chunks if chunk)
     if not crossing:
+        return markup
+    if layers is not None:
+        layers["crossings"].append(crossing)
         return markup
     if not markup:
         return crossing
