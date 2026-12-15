@@ -755,7 +755,7 @@ def _trace_end_styles(refdes, connector_id, kind, channel_id="", cavity=""):
 
 # Color of a new harness line in the block diagram editor, and of a harness
 # trace when the harness instance has no appearance.
-DEFAULT_HARNESS_COLOR = "#3a6ea5"
+DEFAULT_HARNESS_COLOR = "#808080"
 
 # Harness traces are this many times wider (and their lanes this many times
 # farther apart) than the trace overlay style's channel and circuit traces.

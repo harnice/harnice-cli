@@ -2,10 +2,11 @@
 name: system-build
 description: >-
   Write or edit Harnice system build.py: channel maps, passthroughs, circuits,
-  cable recommendations, connector choosers that a harness will call, and the
-  company file of connector and cable selection standards. Use when the user
-  asks for system build instructions, a channel map, a passthrough route, or
-  connector or cable selection rules. A harness revision uses the harness-build skill. A device
+  cable recommendations, trace overlays, connector choosers that a harness
+  will call, and the company file of connector and cable selection standards.
+  Use when the user asks for system build instructions, a channel map, a
+  passthrough route, a trace overlay or how traces are grouped or combined,
+  or connector or cable selection rules. A harness revision uses the harness-build skill. A device
   pinout uses the device-signals-list skill. A catalog of library parts uses the
   part-family skill; cables, cable-family; devices, device-family. Follow this
   skill when it is the best match. Do not
@@ -219,6 +220,7 @@ in a clone of https://github.com/harnice/harnice-cli, at
 - `system_utils` — `schema/api/system_utils.json`
 - `fileio`, `state`, and `cli` — `schema/api/fileio.json`, `schema/api/state.json`, `schema/api/cli.json`
 - `chtype` — `schema/api/chtype.json` and `docs/concepts/channel_types.md`. A channel type is electrical information only. It must not specify a connector type. The connector is on the device signals list.
+- `trace_overlays` — `schema/api/trace_overlays.json`. How to build a tree and combine traces: "Trace overlays" below.
 - Shipped macros `subsystem_symbol`, `bom_table_bottom_up`, and `pdf_generator` — `docs/concepts/macros.md`
 
 Do not call bundle networks, cables, build notes, part libraries, or
@@ -250,7 +252,11 @@ runs. One row per channel endpoint. Do not call `channel_map.new()` again.
    with `bom_line_number` `True`, then
    `instances.assign_bom_line_numbers()`. Do not mark circuits.
    Their MPN is a cable recommendation for the harness BOM.
-9. `subsystem_symbol`, then `bom_table_bottom_up` (from
+9. The trace overlays already in the stock script, then any overlay I
+   asked for. See "Trace overlays". They come after
+   `assign_bom_line_numbers()`, because a harness trace shows its BOM
+   line number.
+10. `subsystem_symbol`, then `bom_table_bottom_up` (from
    `"macros/drawing_artifacts"`), then `pdf_generator` (also from
    `"macros/drawing_artifacts"`). The ICD is written after
    build instructions, so a subsystem symbol needs a second build after
@@ -267,10 +273,116 @@ runs. One row per channel endpoint. Do not call `channel_map.new()` again.
    - The total row sums a column only when every value on that BOM
      line is a number. Recipes, with examples: "Disclosure recipes" in
      `docs/concepts/macros.md`.
-10. `connector_chooser` and `m85049_chooser` at the end of the file, as
+11. `connector_chooser` and `m85049_chooser` at the end of the file, as
    module-level functions. A harness calls them by those names. Write
    the mating part here, or forward to the company file. See
    "Connector and cable selection".
+
+
+## Trace overlays
+
+A trace overlay draws instances as traces over the block diagram. The
+console shows each one under View, and a PDF sheet can print it.
+`trace_overlays.draw(name, tree, ...)` writes `trace_overlays/{name}.svg`.
+The stock script draws `skinny-channels`, `skinny-circuits`,
+`skinny-harnesses`, `signal-flow`, `harness-channel-circuit`, and three
+`print-` overlays. Keep the ones the sheets use. Change `signal-flow`
+when I ask how channels are grouped in Analyze.
+
+### The tree
+
+```python
+{segment id: {instance name: {instance drawn inside it: {...}}}}
+```
+
+- `trace_overlays.segments()` lists every segment: each harness wire and
+  each bus segment on the block diagram.
+- `trace_overlays.on_segment(segment, item_type=...)` lists the instances
+  routed over one segment. A harness-channel on a bus is routed over that
+  bus's segments.
+- Instances listed straight under a segment sit side by side on it.
+  Instances listed under an instance are drawn inside its trace.
+- A trace is drawn only on the segments it is listed on. List it on every
+  segment of its route, or it is cut off.
+- Only `harness`, `harness-channel`, `circuit`, and `channel` instances can
+  be drawn. A parent must be one of those, or a combined trace. There is
+  no grouping node that is not an instance.
+- `formats={item type: {...}}` sets the line width, lane width, font size,
+  and turn radius of each item type, in points.
+
+The stock `signal-flow` section builds its tree in three steps. Follow
+the same steps for a new rule:
+
+1. `instances_to_plot`: for each instance, `{}` to draw it on its own, or
+   `trace_overlays.combine(...)` to draw it as part of a combined trace.
+2. `hierarchy_rules`: which item type is at each level, and which column
+   names the instance it is drawn inside.
+3. A loop over the segments that places each instance at its level.
+   It copies each marker, so a marker is never shared between segments.
+
+Change steps 1 and 2. Leave the loop as it is.
+
+### Combining traces
+
+Put `trace_overlays.combine("name")` where the instance's inner dict would
+go. On that segment the instance is not drawn. One trace named `name` is
+drawn instead.
+
+- Instances give one combined trace only when they are marked with the
+  same name **and** sit under the same parent on that segment. The same
+  name under two different harnesses gives one trace in each harness.
+- Marked at the top level (parent is the segment), the same name merges
+  instances from different harnesses. This is how traces from different
+  harnesses on one bus become one trace.
+- Every instance in one combined trace must be the same item type. A
+  harness and a harness-channel cannot be one trace. To show "these
+  harnesses and their channels as one", combine the harnesses into one
+  trace and their harness-channels into a second trace inside it.
+- Instances listed inside a marker are drawn inside the combined trace.
+- The combined trace takes the color of its first instance, in
+  instances-file order. Pass `appearance={"base_color": "#RRGGBB"}` to
+  set it.
+- Passthrough crossings are not drawn for a combined trace.
+
+### Example: group harnesses by the channels they carry
+
+I asked: every harness whose channels are all channel type 3 or 4 is one
+trace, and its channels are one trace inside it. Add this to step 1 of
+`signal-flow`, above the other branches:
+
+```python
+# Harnesses whose every harness-channel is channel type 3 or 4.
+types_3_and_4 = [
+    str((3, "https://github.com/harnice/harnice-general-library")),
+    str((4, "https://github.com/harnice/harnice-general-library")),
+]
+channel_types_of_harness = {}
+for instance in instances.read():
+    if instance.get("item_type") == "harness-channel" and instance.get("harness") != "<unmated>":
+        channel_types_of_harness.setdefault(instance.get("harness"), []).append(
+            instance.get("this_channel_from_channel_type")
+        )
+type_3_and_4_harnesses = [
+    harness
+    for harness, channel_types in channel_types_of_harness.items()
+    if all(channel_type in types_3_and_4 for channel_type in channel_types)
+]
+
+# In the step 1 loop:
+if instance.get("item_type") == "harness" and instance.get("instance_name") in type_3_and_4_harnesses:
+    instances_to_plot[instance.get("instance_name")] = trace_overlays.combine("type 3+4 harnesses")
+elif instance.get("item_type") == "harness-channel" and instance.get("harness") in type_3_and_4_harnesses:
+    instances_to_plot[instance.get("instance_name")] = trace_overlays.combine("type 3+4 signals")
+```
+
+The harnesses are at level 1 with no parent, so the same name makes them
+one trace. Each harness-channel goes inside its harness's marker, so on
+each segment all of them sit under the one combined harness trace and
+become one channel trace. A harness with no harness-channels is not in
+the list. `<unmated>` is not a harness, so leave it out.
+
+Compare channel types with `str((number, library url))`, as the instances
+file stores them, or parse the cell with `chtype.parse`.
 
 
 ## Run the build
@@ -314,5 +426,6 @@ This script does not receive a `configuration` dict. Harnice has already rebuilt
 - [ ] A stock section you removed is one the project does not need, and `harnice -b` still succeeds
 - [ ] Every Harnice call is on a page this skill lists, with arguments from that page
 - [ ] Connector and cable rules are in the company standards file I chose, or in this `build.py` after the warning about project-level rules
+- [ ] A trace overlay rule changes only what is plotted and the hierarchy rules, and each combined trace has one item type
 - [ ] Decisions I made are comments in the file
 - [ ] An agent build exited 0. A chatbot told me to click Build and paste the errors back

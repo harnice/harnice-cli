@@ -28,7 +28,7 @@ import os
 #
 # Every harness has an instance (item_type "harness"). Its appearance colors its
 # trace in the Analyze harnesses view: a drawn harness starts with its line
-# color, a harness defined here with #3a6ea5. To change one:
+# color, a harness defined here with #808080. To change one:
 # instances.modify("H10", {"appearance": {"base_color": "#E24B4A"}})
 
 # stop the build if a device connector on a bus has no harness

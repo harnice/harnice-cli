@@ -45,7 +45,7 @@ def define(
     harness properties. With ``mpn`` the harness gets a BOM row, and with
     ``design_exists=True`` its design is pulled in for checks. Either way the
     harness gets an instance (``item_type`` ``harness``) whose appearance is
-    ``#3a6ea5``. Its trace in the Analyze harnesses view uses that appearance,
+    ``#808080``. Its trace in the Analyze harnesses view uses that appearance,
     so ``instances.modify()`` can change it later in the build instructions.
 
     **Args:**
