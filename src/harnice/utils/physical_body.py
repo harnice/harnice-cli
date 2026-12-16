@@ -1,4 +1,4 @@
-"""Device nodes, and the image links stored on a body STEP file.
+"""Device nodes, and the image links and decals stored on a body STEP file.
 
 The solid is ``fileio.path("body")`` (body.step), written by a macro through
 ``cad``. Nodes stay in ``fileio.path("attributes")`` (attributes.json), under
@@ -339,6 +339,7 @@ def require_saved_nodes():
 
 
 _LINK = "harnice-body-image "
+_DECAL = "harnice-body-decal "
 
 
 def read_image_records(path):
@@ -394,7 +395,61 @@ def face_image_path(step_path, face):
     when the body was copied into a system instance and the picture stayed with
     the library snapshot.
     """
-    rel = read_image_links(step_path).get(face)
+    return _linked_image_path(step_path, read_image_links(step_path).get(face))
+
+
+def read_decals(path: str) -> list:
+    """Decals stored in a body STEP file, sorted by id.
+
+    A comment that cannot be read is skipped.
+
+    **Args:**
+    - `path` (str): The body STEP file, usually ``fileio.path("body")``.
+
+    **Returns:**
+    - `list`: ``{"id", "path", "pos", "normal", "up", "w", "h"}`` per decal: the image link as written, then the rectangle in inches, the same shape as a ``face_frame``.
+    """
+    decals = []
+    if not path or not os.path.isfile(path):
+        return decals
+    prefix = "/* " + _DECAL
+    with open(path, "r", encoding="latin-1") as handle:
+        for line in handle:
+            stripped = line.strip()
+            if not stripped.startswith(prefix) or not stripped.endswith("*/"):
+                continue
+            parts = stripped[len(prefix):-2].split()
+            if len(parts) != 13:
+                continue
+            try:
+                numbers = [float(value) for value in parts[2:]]
+            except ValueError:
+                continue
+            decals.append({
+                "id": parts[0],
+                "path": parts[1],
+                "pos": numbers[0:3],
+                "normal": numbers[3:6],
+                "up": numbers[6:9],
+                "w": numbers[9],
+                "h": numbers[10],
+            })
+    decals.sort(key=lambda item: item["id"])
+    return decals
+
+
+def decal_image_path(step_path, decal_id):
+    """Absolute image for one decal of a body STEP file, or '' when it is missing.
+
+    Resolved the same way as ``face_image_path``.
+    """
+    for item in read_decals(step_path):
+        if item["id"] == decal_id:
+            return _linked_image_path(step_path, item["path"])
+    return ""
+
+
+def _linked_image_path(step_path, rel):
     if not rel:
         return ""
     if os.path.isabs(rel):

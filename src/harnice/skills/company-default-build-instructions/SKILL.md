@@ -82,25 +82,27 @@ named by `source_project_type` before you write a `find`.
 ## Building
 
 - In the Harnice console: Library locations, then **Default builds** on the
-  library's row. A default opens in one of two views (the **Rules | Code** slider in the ribbon):
-  - **Code** (read only): the company default your rules build, with a
-    yellow/blue diff against the Harnice default and a gutter bar beside each
-    rule's lines. Edit rules in the Rules view.
-  - **Rules** (the default): edit `{name}-config.py` by hand, with the Harnice default on
-    the left and the output on the right. Drag the dots at the ends of a
-    left bracket to move that edge of a rule's `find` to any line. Only
-    `find` changes: `replace` stays as you wrote it, so the output changes
-    with it. **Find and
-    replace** fills `find` with whatever text is highlighted, in any column. A config with anything other than
-    `source_project_type` and plain `find_and_replace` calls opens here.
-- Each save writes `{name}-build.py` when every rule matches. There is no
-  Build step, and the Build button is off on this page.
+  library's row. The page shows the company default itself, with a
+  yellow/blue diff against the Harnice default. The user edits that code, and
+  each save writes `{name}-config.py` from it (one rule per change, with
+  unchanged lines around it so the find matches one place) and then
+  `{name}-build.py`. The rules are never shown on the page.
+  - The column beside the sidebar has, from the top: the **Project type**
+    dropdown (starts the default from another Harnice default; changes that
+    still fit are kept, the rest are listed for review), the **Diff against official Harnice** switch
+    (off shows plain code), a bar, then every change. Changes to review come
+    first. Click a change to jump to it; right-click to put back the Harnice
+    text.
+  - A config with anything other than `source_project_type` and plain
+    `find_and_replace` calls (written by hand or by you) opens read-only.
+    Saving from the page rewrites the rules, so hand-written comments
+    between rules are not kept.
 - After a Harnice update, a rule whose `find` no longer matches is never
   rewritten for you. The Library locations row shows "Default builds ⚠", the
-  build.py menus mark the default, and the Code view lists each failed rule
-  with what Harnice changed and what the rule did. Fix the rule's `find` in
-  the Rules view, or **Drop rule**. Until every rule matches, `{name}-build.py`
-  keeps its last good version.
+  build.py menus mark the default, and the page lists each one with what
+  Harnice changed and what the change was. The user redoes the change in the
+  code if they still want it, then clicks **Done**, which drops the old rule.
+  Until every rule matches, `{name}-build.py` keeps its last good version.
 - Without the console, from the Harnice source checkout:
 
 ```

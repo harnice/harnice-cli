@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.2/src/harnice/schema/api/cad.json",
-  "version": "0.13.2",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.3/src/harnice/schema/api/cad.json",
+  "version": "0.13.3",
   "title": "Harnice build API: cad",
   "description": "Public functions of harnice.utils.cad. A build.py calls them as cad.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "cad",
@@ -183,8 +183,62 @@
       }
     },
     {
+      "id": "cad.decal",
+      "summary": "Place an image on its own rectangle, which need not be a face of the solid.",
+      "description": "Use it for a label that sticks out past the solid, such as the unit\nnumbers beside a rack. The picture's right edge is toward ``up`` ×\n``normal``, so it reads the right way looking against ``normal``. The\nviewers show it from the other side too, turned so it still reads the\nright way. It does not change the solid or its bounding box.\n``save_step`` writes it into the STEP file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "description": "From ``new``."
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Decal id. No space or ``*/``, and not one of the six face names."
+          },
+          "filepath": {
+            "type": "string",
+            "description": "The PNG. Found the same way as for ``attach_png``."
+          },
+          "center": {
+            "type": "array",
+            "description": "``[x, y, z]`` of the rectangle's center, inches."
+          },
+          "normal": {
+            "type": "array",
+            "description": "``[x, y, z]`` direction the picture faces. Normalized here."
+          },
+          "up": {
+            "type": "array",
+            "description": "``[x, y, z]`` direction of the top of the picture. Normalized here. Not parallel to ``normal``."
+          },
+          "width": {
+            "type": "number",
+            "description": "Inches, greater than zero."
+          },
+          "height": {
+            "type": "number",
+            "description": "Inches, greater than zero."
+          }
+        },
+        "required": [
+          "model",
+          "uuid",
+          "filepath",
+          "center",
+          "normal",
+          "up",
+          "width",
+          "height"
+        ]
+      },
+      "returns": {
+        "type": "null"
+      }
+    },
+    {
       "id": "cad.save_step",
-      "summary": "Write the solids to ``path``. Image links are comments in that file.",
+      "summary": "Write the solids to ``path``. Image links and decals are comments in that file.",
       "parameters": {
         "type": "object",
         "properties": {

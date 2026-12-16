@@ -66,7 +66,12 @@ build_utils.run_macro(
 
 The opening starts 1 inch above z = 0. `F1` is the center of the bottom unit on the front face, so a full unit puts it at `[0, 0, 1.875]`, with gamma −90 so its +X points out the front and +Z points up. `B1` is the center of that unit on the back, at y = depth, with gamma 90 so its +X points out the back and +Z still points up. Both are `build` nodes.
 
-This macro takes no `images` argument. Each run replaces `body.step`. Comment it out after the enclosure is the size you want if you paste face pictures. Leaving the call in `build.py` drops those links on the next run. See [Face pictures](#face-pictures).
+This macro takes no `images` argument. It draws its own pictures into `body_images/` on every run, sized to `units` and `depth`:
+
+- `rack_face.png` is on the `front` and `back` faces. The 1 inch wall around the opening is opaque dark grey, with a tick at the edge of each unit on the rails. The opening is clear, so gear mounted in the rack shows through it.
+- `u_strip.png` is on eight [decals](#decals), two at each vertical corner of the shell. Each strip is 1.5 inches wide and as tall as the shell, with the unit numbers in black on #EEEEEE, `1` at the bottom unit. The `u-face-*` strips are in the plane of the front or back, hanging off the sides past x = ±9.5. The `u-side-*` strips are in the plane of a side wall, sticking out past the front or back.
+
+Each run replaces `body.step` and those pictures. A picture pasted on this body is dropped on the next run. Comment the call out after the enclosure is the size you want if you paste face pictures. See [Face pictures](#face-pictures).
 
 ```python
 build_utils.run_macro(
@@ -164,9 +169,36 @@ The PNG file stays when the body is rebuilt. The comment in `body.step` does not
 
 Both macros name all six faces the page paints: `front`, `back`, `left`, `right`, `top`, and `bottom`. On `build_rackmount_physical_model`, `left` and `right` are the chassis sides, 17 inches apart, not the ear ends.
 
-`build_rackmount_enclosure` and `build_physical_model_from_step` take no `images` argument. Each run replaces `body.step`, so a pasted face link is gone afterward. After the solid is the one you want, comment out that `run_macro`. Later builds leave `body.step` in place, and pastes stay.
+`build_rackmount_enclosure` and `build_physical_model_from_step` take no `images` argument. Each run replaces `body.step`, so a pasted face link is gone afterward. `build_rackmount_enclosure` links its own pictures again. After the solid is the one you want, comment out that `run_macro`. Later builds leave `body.step` in place, and pastes stay.
 
 A custom script does the same. Call `cad.attach_png` for each face that should survive `cad.save_step`. `cad.keep_gui_nodes` keeps node poses. It does not keep face pictures.
+
+A picture can have clear pixels. The 3D views draw them see-through, and the solid or the gear behind shows there. A picture whose border is clear is cropped to the part of it more than about 80% opaque (alpha above 200 of 255) before it is stretched onto the face, so a pasted screenshot with a clear margin fills the face. A picture meant to have clear areas keeps an opaque border, as `rack_face.png` does, or keeps every pixel at alpha 200 or under.
+
+---
+
+## Decals
+
+A decal is a picture on its own rectangle. It does not have to lie on a face of the solid, and it does not change the solid or its bounding box. The rack enclosure's unit numbers are decals.
+
+```python
+cad.decal(
+    model,
+    "u-side-front-left",
+    os.path.join(fileio.dirpath("body_images"), "u_strip.png"),
+    [-9.5, -0.75, 37.75],  # center, inches
+    [-1, 0, 0],             # normal: the side the picture faces
+    [0, 0, 1],              # up: the top of the picture
+    1.5,                    # width, inches
+    75.5,                   # height, inches
+)
+```
+
+The picture's right edge is toward `up` × `normal`, so it reads the right way looking against `normal`. The 3D views and the physical drawing also show it from the other side, turned so it still reads the right way. `normal` and `up` are normalized, and `up` cannot be parallel to `normal`. The id cannot be one of the six face names. The image path follows the same rules as `cad.attach_png`. A decal is not cropped.
+
+`cad.save_step` stores each decal as a comment in `body.step`, next to the face links: `/* harnice-body-decal <id> <path> <center> <normal> <up> <width> <height> */`, numbers in inches. `physical_body.read_decals` reads them back. A paste on the physical model page rewrites only the face links, so decals stay. The next `cad.save_step` keeps only the decals that run placed.
+
+In the physical drawing, a decal has no #EEEEEE surface under it. One seen edge-on, such as a strip in a side-wall plane in the front view, is left out.
 
 ---
 
@@ -208,7 +240,7 @@ cad.save_nodes(model, fileio.path("attributes"))
 
 `extrude` returns a body. `cad.boolean_subtract(tools, targets)` cuts tool bodies out of target bodies. Both have to be rectangular prisms, axis-aligned boxes. Targets are updated in place. Tools are removed from the model they were extruded onto. A body cannot be both a tool and a target.
 
-`extrude` names the far face `"{uuid}-end"` and each side `"{uuid}-{start}-{end}"` from the sketch edge. `attach_png` and a later `extrude` use those ids. A surface uuid and a vertex name cannot contain a space or `*/`. The sketch is one closed loop of at least three vertices, and every vertex is on that loop.
+`extrude` names the far face `"{uuid}-end"` and each side `"{uuid}-{start}-{end}"` from the sketch edge. `attach_png` and a later `extrude` use those ids. `cad.decal` takes its own id and rectangle. See [Decals](#decals). A surface uuid and a vertex name cannot contain a space or `*/`. The sketch is one closed loop of at least three vertices, and every vertex is on that loop.
 
 `cad.save_nodes` raises when the model has no nodes, or when it places, changes, or leaves out a node the page owns. `cad.save_step` raises when the model has no solid.
 

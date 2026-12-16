@@ -110,7 +110,8 @@ next build. The PNG file stays.
 
 `build_rackmount_enclosure` and `build_physical_model_from_step` take no
 `images` argument. Each run replaces `body.step` and drops pasted face
-links. After the first build that writes the solid I asked for, comment
+links. The enclosure draws its own front and back picture and its
+unit-number strips again on every run. After the first build that writes the solid I asked for, comment
 out that `run_macro` before I paste. Tell me that. Leave the call in
 `build.py` only when I still want the macro to replace the body.
 
@@ -134,6 +135,12 @@ Follow the example and the function table in `cad.md`. Then:
    `cad.save_nodes` raises when this script places, changes, or leaves out a
    node the page owns (`source` `gui`). Ask me who owns it before you change either one.
 6. Call `cad.save_nodes` only when the model has at least one node.
+
+A picture that is not on one of the six faces, such as a label sticking
+out past the solid, is `cad.decal`: an id, a PNG, then the center, the
+normal it faces, the up direction, the width and the height, in inches.
+It does not change the solid. The viewers show it from both sides. Read
+the Decals section of `cad.md` before you place one.
 
 `cad.boolean_subtract` cuts rectangular prisms only. Both bodies are
 axis-aligned boxes. Name that limit in a comment if you use it.

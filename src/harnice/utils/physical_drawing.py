@@ -5,8 +5,12 @@ edges and silhouettes. Every face of every body is painted from farthest
 to nearest, whether or not it is turned toward the camera or covered: an
 #EEEEEE surface, then its photo if it has one. A face turned away is
 mirrored by its projection, and the nearer faces paint over it. A face with
-a hole in it, such as the open front of a rack frame, is left out so
-nothing stretches across the opening. Each device gets its name at the body
+a hole in it, such as the open front of a rack frame, gets no surface, so
+nothing stretches across the opening. It is drawn only when it has a
+picture, and then only the picture, which should leave the opening clear.
+A decal, a picture on its own rectangle, has no surface under it and is
+never left out for a hole. One seen from behind is turned so it still reads
+the right way. Each device gets its name at the body
 center, just over its own nearest face. A photo is stretched onto the rectangle of
 its face. A rectangular body uses that
 side of its bounding box. A face that is not a rectangle, such as a rack
@@ -100,6 +104,20 @@ def _require_opencascade():
     failure = step_utils.ocp_import_error()
     if failure is not None:
         raise ValueError(step_utils.ocp_unavailable_message(failure))
+
+
+def _decal_toward(photo, view):
+    """A decal turned to face the camera, so it reads the right way from behind too."""
+    if _dot(photo["normal"], view) <= 0:
+        return photo
+    tl, tr, bl = photo["tl"], photo["tr"], photo["bl"]
+    return dict(
+        photo,
+        normal=tuple(-value for value in photo["normal"]),
+        tl=tr,
+        tr=tl,
+        bl=tuple(bl[i] + tr[i] - tl[i] for i in range(3)),
+    )
 
 
 def view_basis(orientation):
@@ -478,7 +496,9 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
         of it is covered, from farthest to nearest. A face turned away from
         the camera is painted too, mirrored by its own projection, so the
         nearer faces cover it. Flush faces paint largest first. A face seen
-        edge-on, or one with a hole in it, is left out. A refdes is painted
+        edge-on is left out. A face with a hole in it is left out unless it
+        has a picture; then only the picture is drawn, and the refdes does
+        not count it as the body's nearest face. A refdes is painted
         just over the nearest face of its own body, or under everything when
         its body has no face drawn.
         """
@@ -510,15 +530,24 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
                 b = (bl[0] - origin[0], bl[1] - origin[1])
                 if abs(a[0] * b[1] - a[1] * b[0]) < 1e-9:
                     continue
-                if has_hole is None:
-                    has_hole = _hole_finder(device["shape"]) or (lambda _photo: False)
-                if has_hole(photo):
-                    continue
+                open_face = False
+                if not photo.get("decal"):
+                    if has_hole is None:
+                        has_hole = _hole_finder(device["shape"]) or (lambda _photo: False)
+                    if has_hole(photo):
+                        # An open face is drawn only by its picture, which
+                        # should leave the opening clear.
+                        if not photo.get("href"):
+                            continue
+                        photo = dict(photo, open=True)
+                        open_face = True
                 center = tuple((photo["tr"][i] + photo["bl"][i]) / 2.0 for i in range(3))
                 depth = _dot(center, view)
                 area = float(photo.get("width") or 0.0) * float(photo.get("height") or 0.0)
                 key = (bucket(depth), -area, 0, len(nodes))
                 nodes.append((key, ("photo", photo)))
+                if open_face:
+                    continue
                 if nearest is None or key[:2] > nearest:
                     nearest = key[:2]
             if not device["refdes"]:
@@ -554,7 +583,10 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
             "refdes": device.get("refdes") or "",
             "bom_line_number": str(device.get("bom_line_number") or ""),
             "shape": _unify(shape),
-            "photos": list(device.get("photos") or []),
+            "photos": [
+                _decal_toward(photo, view) if photo.get("decal") else photo
+                for photo in device.get("photos") or []
+            ],
         })
     shapes = [device["shape"] for device in prepared]
     polylines = _visible_polylines(shapes, view, right)
@@ -656,9 +688,10 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
                 f"{_num(point[0])} {_num(point[1])}"
                 for point in (tl, tr, corner, bl)
             )
-            lines.append(
-                f'        <path d="M {outline} Z" fill="{_SURFACE_FILL}" stroke="none"/>'
-            )
+            if not photo.get("decal") and not photo.get("open"):
+                lines.append(
+                    f'        <path d="M {outline} Z" fill="{_SURFACE_FILL}" stroke="none"/>'
+                )
             href = photo.get("href") or ""
             if not href:
                 continue
@@ -821,6 +854,50 @@ def render_system_drawing(
                         "bl": _apply_point(trsf, corners["bl"]),
                         "width": corners["width"],
                         "height": corners["height"],
+                    })
+                for decal in physical_body.read_decals(device["step_path"]):
+                    image = physical_body.decal_image_path(device["step_path"], decal["id"])
+                    if not image:
+                        continue
+                    absolute = os.path.realpath(image)
+                    try:
+                        rev = os.path.realpath(fileio.rev_directory())
+                        inside = os.path.commonpath([absolute, rev]) == rev
+                    except ValueError:
+                        inside = False
+                    if inside:
+                        href = os.path.relpath(absolute, rev).replace(os.sep, "/")
+                    else:
+                        href = absolute.replace(os.sep, "/")
+                    normal = decal["normal"]
+                    up = decal["up"]
+                    x_axis = (
+                        up[1] * normal[2] - up[2] * normal[1],
+                        up[2] * normal[0] - up[0] * normal[2],
+                        up[0] * normal[1] - up[1] * normal[0],
+                    )
+                    width = decal["w"] * 25.4
+                    height = decal["h"] * 25.4
+
+                    def decal_corner(su, sv):
+                        return _apply_point(trsf, tuple(
+                            decal["pos"][i] * 25.4
+                            + su * (width / 2.0) * x_axis[i]
+                            + sv * (height / 2.0) * up[i]
+                            for i in range(3)
+                        ))
+
+                    moved = gp_Vec(*normal)
+                    moved.Transform(trsf)
+                    photos.append({
+                        "href": href,
+                        "decal": True,
+                        "normal": (moved.X(), moved.Y(), moved.Z()),
+                        "tl": decal_corner(-1.0, 1.0),
+                        "tr": decal_corner(1.0, 1.0),
+                        "bl": decal_corner(-1.0, -1.0),
+                        "width": width,
+                        "height": height,
                     })
             devices.append({"refdes": refdes, "shape": world, "photos": photos})
         return devices

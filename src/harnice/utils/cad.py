@@ -1,8 +1,8 @@
 """A small CAD model for a device body or a part family's parts.
 
 Distances are inches. ``new`` starts a model. ``sketch``, ``extrude``,
-``revolve``, ``prism``, ``sweep``, ``attach_png``, and ``node`` change
-that model. ``save_step`` writes the
+``revolve``, ``prism``, ``sweep``, ``attach_png``, ``decal``, and ``node``
+change that model. ``save_step`` writes the
 solid. ``save_nodes`` writes the nodes. ``import_step`` only copies
 a file; it does not build a model, and images are not attached to an imported
 file.
@@ -21,6 +21,7 @@ class Model:
         self.surfaces = {}
         self.solids = []
         self.nodes = []
+        self.decals = {}
 
 
 class Body:
@@ -521,16 +522,12 @@ def boolean_subtract(tools, targets):
     return targets
 
 
-def attach_png(model, uuid, filepath, orientation):
-    """Store an image path and an orientation, in degrees, on a surface.
+def _checked_image(filepath):
+    """The image file for ``filepath``, checked so its link fits in a STEP comment.
 
     A ``body_images`` file that is not beside the revision is taken from
     ``lib/<rev>/body_images``. A system import leaves the pictures there.
-    The link written into the STEP file is relative to the revision when
-    the picture is inside it.
     """
-    if uuid not in model.surfaces:
-        raise ValueError(f"no surface {uuid}")
     if not isinstance(filepath, str) or not filepath.strip():
         raise ValueError("filepath must be a path")
     requested = filepath.strip()
@@ -561,6 +558,20 @@ def attach_png(model, uuid, filepath, orientation):
         stored = os.path.relpath(absolute, rev).replace(os.sep, "/")
     if "\n" in stored or "*/" in stored or " " in stored:
         raise ValueError("image path cannot be stored in a STEP file")
+    return filepath
+
+
+def attach_png(model, uuid, filepath, orientation):
+    """Store an image path and an orientation, in degrees, on a surface.
+
+    A ``body_images`` file that is not beside the revision is taken from
+    ``lib/<rev>/body_images``. A system import leaves the pictures there.
+    The link written into the STEP file is relative to the revision when
+    the picture is inside it.
+    """
+    if uuid not in model.surfaces:
+        raise ValueError(f"no surface {uuid}")
+    filepath = _checked_image(filepath)
     if isinstance(orientation, bool) or not isinstance(orientation, (int, float)):
         raise ValueError("orientation must be a number of degrees")
     angle = float(orientation)
@@ -570,8 +581,92 @@ def attach_png(model, uuid, filepath, orientation):
     model.surfaces[uuid]["orientation"] = angle
 
 
+def decal(
+    model: Model,
+    uuid: str,
+    filepath: str,
+    center: list,
+    normal: list,
+    up: list,
+    width: float,
+    height: float,
+) -> None:
+    """Place an image on its own rectangle, which need not be a face of the solid.
+
+    Use it for a label that sticks out past the solid, such as the unit
+    numbers beside a rack. The picture's right edge is toward ``up`` ×
+    ``normal``, so it reads the right way looking against ``normal``. The
+    viewers show it from the other side too, turned so it still reads the
+    right way. It does not change the solid or its bounding box.
+    ``save_step`` writes it into the STEP file.
+
+    **Args:**
+    - `model` (Model): From ``new``.
+    - `uuid` (str): Decal id. No space or ``*/``, and not one of the six face names.
+    - `filepath` (str): The PNG. Found the same way as for ``attach_png``.
+    - `center` (list): ``[x, y, z]`` of the rectangle's center, inches.
+    - `normal` (list): ``[x, y, z]`` direction the picture faces. Normalized here.
+    - `up` (list): ``[x, y, z]`` direction of the top of the picture. Normalized here. Not parallel to ``normal``.
+    - `width` (float): Inches, greater than zero.
+    - `height` (float): Inches, greater than zero.
+    """
+    from harnice.utils import physical_body
+
+    if not isinstance(uuid, str) or not uuid.strip():
+        raise ValueError("decal uuid must be a name")
+    uuid = uuid.strip()
+    if " " in uuid or "\n" in uuid or "*/" in uuid:
+        raise ValueError("decal uuid cannot be stored in a STEP file")
+    if uuid in physical_body.FACE_NAMES:
+        raise ValueError(f"decal uuid cannot be the face name {uuid}")
+    if uuid in model.decals:
+        raise ValueError(f"decal {uuid} already exists")
+
+    def vector(label, value):
+        if not isinstance(value, (list, tuple)) or len(value) != 3:
+            raise ValueError(f"{label} must be three numbers")
+        out = []
+        for item in value:
+            if isinstance(item, bool) or not isinstance(item, (int, float)):
+                raise ValueError(f"{label} must be three numbers")
+            item = float(item)
+            if item != item or abs(item) == float("inf"):
+                raise ValueError(f"{label} must be three finite numbers")
+            out.append(item)
+        return out
+
+    def unit(label, value):
+        value = vector(label, value)
+        length = (value[0] ** 2 + value[1] ** 2 + value[2] ** 2) ** 0.5
+        if length < 1e-9:
+            raise ValueError(f"{label} must not be zero")
+        return [item / length for item in value]
+
+    center = vector("center", center)
+    normal = unit("normal", normal)
+    up = unit("up", up)
+    if abs(normal[0] * up[0] + normal[1] * up[1] + normal[2] * up[2]) > 1 - 1e-6:
+        raise ValueError("up must not be parallel to normal")
+    sizes = []
+    for label, value in (("width", width), ("height", height)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{label} must be a number")
+        value = float(value)
+        if not 0 < value < float("inf"):
+            raise ValueError(f"{label} must be greater than zero")
+        sizes.append(value)
+    model.decals[uuid] = {
+        "png": _checked_image(filepath),
+        "pos": center,
+        "normal": normal,
+        "up": up,
+        "w": sizes[0],
+        "h": sizes[1],
+    }
+
+
 def save_step(model, path):
-    """Write the solids to ``path``. Image links are comments in that file."""
+    """Write the solids to ``path``. Image links and decals are comments in that file."""
     if not model.solids:
         raise ValueError("no body to save")
 
@@ -613,6 +708,14 @@ def save_step(model, path):
         shown = str(int(angle)) if angle == int(angle) else str(angle)
         link = relative(surface["png"])
         comments.append(f"/* harnice-body-image {surface_id} {link} {shown} */\n")
+    for decal_id in sorted(model.decals):
+        item = model.decals[decal_id]
+        numbers = " ".join(
+            repr(round(value, 6))
+            for value in item["pos"] + item["normal"] + item["up"] + [item["w"], item["h"]]
+        )
+        link = relative(item["png"])
+        comments.append(f"/* harnice-body-decal {decal_id} {link} {numbers} */\n")
     if not comments:
         return
     with open(path, "r", encoding="latin-1") as handle:

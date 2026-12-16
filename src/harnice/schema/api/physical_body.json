@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.2/src/harnice/schema/api/physical_body.json",
-  "version": "0.13.2",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.3/src/harnice/schema/api/physical_body.json",
+  "version": "0.13.3",
   "title": "Harnice build API: physical_body",
   "description": "Public functions of harnice.utils.physical_body. A build.py calls them as physical_body.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "physical_body",
@@ -36,6 +36,27 @@
         "required": [
           "nodes"
         ]
+      }
+    },
+    {
+      "id": "physical_body.read_decals",
+      "summary": "Decals stored in a body STEP file, sorted by id.",
+      "description": "A comment that cannot be read is skipped.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The body STEP file, usually ``fileio.path(\"body\")``."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "returns": {
+        "type": "array",
+        "description": "``{\"id\", \"path\", \"pos\", \"normal\", \"up\", \"w\", \"h\"}`` per decal: the image link as written, then the rectangle in inches, the same shape as a ``face_frame``."
       }
     }
   ]

@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.2/src/harnice/schema/api/part_drawing.json",
-  "version": "0.13.2",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.3/src/harnice/schema/api/part_drawing.json",
+  "version": "0.13.3",
   "title": "Harnice build API: part_drawing",
   "description": "Public functions of harnice.utils.part_drawing. A build.py calls them as part_drawing.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "part_drawing",

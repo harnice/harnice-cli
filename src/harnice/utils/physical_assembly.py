@@ -752,6 +752,17 @@ def sync_device_nodes():
     os.replace(temporary, path)
 
 
+def _decals(step_path):
+    """Decals on a body whose linked image file is still present, without the link."""
+    from harnice.utils import physical_body
+
+    return [
+        {key: value for key, value in item.items() if key != "path"}
+        for item in physical_body.read_decals(step_path)
+        if physical_body.decal_image_path(step_path, item["id"])
+    ]
+
+
 def _face_images(step_path):
     """Face names on a body whose linked image file is still present."""
     from harnice.utils import physical_body
@@ -796,6 +807,7 @@ def _public(discovered, model, step_path, step_error=""):
             "lib_subpath": part.get("lib_subpath") or "",
             "rev": part.get("rev") or "",
             "images": _face_images(device["step_path"]) if device["has_body"] else [],
+            "decals": _decals(device["step_path"]) if device["has_body"] else [],
         }
         if device["has_body"] and device["refdes"] in model["placements"]:
             item["placement"] = model["placements"][device["refdes"]]
@@ -1094,6 +1106,7 @@ def context_markers(revision):
             "refdes": refdes,
             "placement": placement,
             "images": _face_images(device["step_path"]),
+            "decals": _decals(device["step_path"]),
             "bounds": bounds,
             "faces": faces,
             "nodes": nodes,
@@ -1102,16 +1115,18 @@ def context_markers(revision):
 
 
 def context_face_path(revision, refdes, face):
-    """Absolute face image for one device in a system revision, or ''."""
+    """Absolute face or decal image for one device in a system revision, or ''."""
     from harnice.utils import physical_body
 
-    if face not in physical_body.FACE_NAMES or not _safe_refdes(refdes):
+    if not _safe_refdes(refdes):
         return ""
     revision = os.path.abspath(revision)
     root = os.path.join(revision, "instance_data", "device")
     for device in discover(root):
         if device["refdes"] == refdes and device["has_body"]:
-            return physical_body.face_image_path(device["step_path"], face) or ""
+            if face in physical_body.FACE_NAMES:
+                return physical_body.face_image_path(device["step_path"], face) or ""
+            return physical_body.decal_image_path(device["step_path"], face) or ""
     return ""
 
 
