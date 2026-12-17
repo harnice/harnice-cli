@@ -292,6 +292,11 @@ def main():
     from harnice.project_types import chtype
 
     chtype._rows_cache.clear()
+    # Each build writes how long it and its steps took to the app log, so a
+    # slow build on another machine can be read from its logs folder.
+    from harnice.gui import app_log
+
+    app_log.start_build(item_type)
     try:
         product_module.build()
     except SystemExit as e:
@@ -302,9 +307,11 @@ def main():
             failed = code != 0
         else:
             failed = True
+        app_log.finish_build("failed" if failed else "succeeded")
         rev_history.update_last_build("failed" if failed else "succeeded")
         raise
     except Exception as exc:
+        app_log.finish_build("failed")
         # Build errors belong in the console, not the GUI "failed to start" alert.
         try:
             rev_history.update_last_build("failed")
@@ -317,6 +324,7 @@ def main():
         sys.excepthook(*sys.exc_info())
         raise SystemExit(1)
 
+    app_log.finish_build("succeeded")
     rev_history.update_last_build("succeeded")
     return
 

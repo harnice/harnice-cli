@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.3/src/harnice/schema/api/signals_list.json",
-  "version": "0.13.3",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.4/src/harnice/schema/api/signals_list.json",
+  "version": "0.13.4",
   "title": "Harnice build API: signals_list",
   "description": "Public functions of harnice.lists.signals_list. A build.py calls them as signals_list.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "signals_list",
@@ -12,7 +12,7 @@
     {
       "id": "signals_list.read",
       "summary": "Use this when a device or system build needs the rows of a signals list: a path, a file key, or the signals list of the revision that is open.",
-      "description": "Return signals-list rows from a path, file key, or the current project list.\nA blank trace endpoint style reads as its default (``TRACE_ENDPOINT_DEFAULTS``).",
+      "description": "Return signals-list rows from a path, file key, or the current project list.\nA blank trace endpoint style reads as its default (``TRACE_ENDPOINT_DEFAULTS``),\nexcept a blank ``channel_trace_device_endpoint_style``, which stays blank:\nthe drawing takes it from the channel type's direction.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -65,13 +65,13 @@
             "description": "Manufacturer part number of the harness-side connector. Set this or ``device_connector_mpn``, not both."
           },
           "harness_trace_device_endpoint_style": {
-            "description": ", `channel_trace_device_endpoint_style`, `circuit_trace_device_endpoint_style`: How trace overlays draw the device-side art at this end of harness, channel and circuit traces: ``round``, ``trapezoidal``, ``square``, ``input``, ``output`` or ``none`` (nothing drawn, not even the text). Blank is ``trapezoidal`` for harnesses, ``input`` for channels and ``none`` for circuits. Optional."
+            "description": ", `channel_trace_device_endpoint_style`, `circuit_trace_device_endpoint_style`: How trace overlays draw the device-side art at this end of harness, channel and circuit traces: ``round``, ``trapezoidal``, ``square``, ``input``, ``output`` or ``none`` (nothing drawn, not even the text). Blank is ``trapezoidal`` for harnesses, for channels the channel type's ``direction`` (``in`` draws ``input``, ``out`` draws ``output``, a both-ways or blank direction draws ``square``, an unknown one draws ``input``; see ``CHANNEL_DIRECTION_DEVICE_STYLES``) and ``none`` for circuits. Optional."
           },
           "harness_trace_device_endpoint_color": {
             "description": ", `channel_trace_device_endpoint_color`, `circuit_trace_device_endpoint_color`: Fill of that device-side art, ``#rrggbb`` or a color name. Blank is the trace's color. Optional."
           },
           "harness_trace_harness_endpoint_style": {
-            "description": ", `channel_trace_harness_endpoint_style`, `circuit_trace_harness_endpoint_style`: The harness-side art, as above. Blank is ``round`` for harnesses and circuits and ``none`` for channels. Optional. Leave these out unless the device breaks from the default, for example ``channel_trace_device_endpoint_style=\"output\"`` on a channel that leaves the device, or ``\"none\"`` on a disconnect's faces. Give the harness values on every row of a connector and the channel values on every signal of a channel endpoint, the same each time: ``validate`` raises when they differ."
+            "description": ", `channel_trace_harness_endpoint_style`, `circuit_trace_harness_endpoint_style`: The harness-side art, as above. Blank is ``round`` for harnesses and circuits and ``none`` for channels. Optional. Leave these out unless the device breaks from the default, for example ``\"none\"`` on a disconnect's faces, or a channel whose art should not follow its channel type's direction. Give the harness values on every row of a connector and the channel values on every signal of a channel endpoint, the same each time: ``validate`` raises when they differ."
           }
         },
         "required": []

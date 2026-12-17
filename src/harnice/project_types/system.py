@@ -3,6 +3,7 @@ import csv
 import xml.etree.ElementTree as ET
 from harnice import fileio, state
 from harnice import build_sandbox
+from harnice.gui import app_log
 from harnice.lists import (
     harnesses,
     post_harness_instances,
@@ -235,12 +236,14 @@ def build():
     # data-update-refdes is the name to apply. Move the instance folder and
     # physical.json keys onto it, and rewrite the diagram id, before pull.
     system_utils.apply_staged_instance_renames()
+    app_log.build_step("setup")
 
     # export bom and pull device/harness library files into instance_data
     # and the instances file (circuit-derived instances come later via
     # create_instances_from_circuits_list)
     system_utils.export_bom_from_block_diagram()
     system_utils._import_bom_devices(update_instances_file=True)
+    app_log.build_step("pull_devices")
 
     # Put the current device and subsystem symbols on the block diagram before
     # anything reads pin positions or exports a sheet from it.
@@ -250,6 +253,7 @@ def build():
     svg_diagram = system_utils.refresh_block_diagram_placed_symbols(original_svg)
     if svg_diagram != original_svg:
         fileio.atomic_write_text(bd_path, svg_diagram)
+    app_log.build_step("refresh_symbols")
 
     # each device row gets its 3d_translate from the physical view
     system_utils._write_device_3d_positions_to_instances_file()
@@ -262,6 +266,7 @@ def build():
     for refdes, color in drawn_harness_colors.items():
         harnesses._add_harness_instance(refdes, color)
     channel_map.new()
+    app_log.build_step("connector_list")
 
     # run build instructions
     from harnice.utils import pdf_drawings_utils, svg_utils, trace_overlays
@@ -270,18 +275,23 @@ def build():
     svg_utils.trace_overlay_style.reset()
     # Only overlays this build draws are left for the console and the drawings.
     trace_overlays.clear()
+    app_log.build_step("reset_outputs")
     try:
         build_sandbox.run_path(fileio.path("build instructions"))
+        app_log.build_step("build_instructions")
 
         # build instructions that never called harnesses.verify() still get its checks
         if not harnesses_verified:
             harnesses.verify()
+        app_log.build_step("verify_harnesses")
 
         # rebuild the post-harness instances file from all the linked-in harnesses
         post_harness_instances.rebuild()
+        app_log.build_step("post_harness_instances")
 
         # compile the external ICD from external interface flag
         generate_icd()
+        app_log.build_step("icd")
 
         # Append derived trace overlays under ``applied-traces`` (``channel_traces`` /
         # ``circuit_traces`` / ``harness_traces``). Prior derived layers are stripped
@@ -370,6 +380,7 @@ def build():
             fileio.atomic_write_text(bd_path, svg_diagram)
         # The overlays were drawn before this write; they match the diagram as written.
         trace_overlays.mark_current()
+        app_log.build_step("block_diagram_traces")
 
         from harnice.utils import physical_assembly
 
@@ -377,6 +388,7 @@ def build():
         # device that no longer has instance data is not left in assembly.step.
         physical_assembly.sync_assembly()
         physical_assembly.sync_device_nodes()
+        app_log.build_step("assembly")
     except Exception:
         pdf_drawings_utils.watermark_existing_pdfs_incomplete_rebuild()
         raise

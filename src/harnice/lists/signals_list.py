@@ -20,7 +20,10 @@ COLUMNS = [
     # trapezoidal (chamfered back corners), square, input, output (arrows the
     # way the signal goes) or none (nothing drawn, not even the text). Blank is
     # the default: harness trapezoidal on the
-    # device side and round on the harness side, channel input and none,
+    # device side and round on the harness side, channel from its channel
+    # type's direction (in: input, out: output, both ways or blank: square,
+    # else input)
+    # and none,
     # circuit none and round. Colors are #rrggbb or a color
     # name; blank fills the device-side art with the trace's color. Leave these
     # blank unless the device breaks from the default.
@@ -43,6 +46,48 @@ TRACE_ENDPOINT_DEFAULTS = {
     "channel": {"device_style": "input", "harness_style": "none"},
     "circuit": {"device_style": "none", "harness_style": "round"},
 }
+# A blank channel_trace_device_endpoint_style reads as this, by the channel
+# type's ``direction`` (lowercased). A direction not listed here reads as
+# TRACE_ENDPOINT_DEFAULTS["channel"]["device_style"].
+CHANNEL_DIRECTION_DEVICE_STYLES = {
+    # Into the device.
+    "in": "input",
+    "input": "input",
+    "rx": "input",
+    "receive": "input",
+    "receiver": "input",
+    "sink": "input",
+    "load": "input",
+    "consumer": "input",
+    # Out of the device.
+    "out": "output",
+    "output": "output",
+    "tx": "output",
+    "transmit": "output",
+    "transmitter": "output",
+    "send": "output",
+    "source": "output",
+    "supply": "output",
+    "driver": "output",
+    # Both ways, or no direction given.
+    "": "square",
+    "bidirectional": "square",
+    "bidir": "square",
+    "bi": "square",
+    "both": "square",
+    "inout": "square",
+    "in/out": "square",
+    "io": "square",
+    "i/o": "square",
+    "duplex": "square",
+    "full duplex": "square",
+    "half duplex": "square",
+    "trx": "square",
+    "txrx": "square",
+    "tx/rx": "square",
+    "transceiver": "square",
+}
+
 # Each trace type's endpoint columns, and the rows that must agree on them.
 _TRACE_ENDPOINT_KINDS = ("harness", "channel", "circuit")
 _TRACE_ENDPOINT_COLUMNS = tuple(
@@ -69,7 +114,8 @@ def _trace_endpoints(rows, path):
     Returns ``{"harness": {connector_id: styles}, "channel": {(connector_id,
     channel_id): styles}, "circuit": {(connector_id, cavity): styles}}``, each
     ``styles`` a dict of ``device_style``, ``device_color`` and ``harness_style``,
-    a blank style read as its ``TRACE_ENDPOINT_DEFAULTS`` and a blank color left
+    a blank style read as its ``TRACE_ENDPOINT_DEFAULTS`` (a channel's device
+    style from its channel type direction) and a blank color left
     blank.
 
     **Raises:**
@@ -87,15 +133,24 @@ def _trace_endpoints(rows, path):
             "channel": (connector_id, (row.get("channel_id") or "").strip()),
             "circuit": (connector_id, (row.get("cavity") or "").strip()),
         }
+        defaults = {kind: dict(styles) for kind, styles in TRACE_ENDPOINT_DEFAULTS.items()}
+        channel_type = (row.get("channel_type") or "").strip()
+        if channel_type and not (row.get("channel_trace_device_endpoint_style") or "").strip():
+            # A blank channel device style follows the channel type's direction.
+            direction = chtype.attribute(channel_type, "direction")
+            defaults["channel"]["device_style"] = CHANNEL_DIRECTION_DEVICE_STYLES.get(
+                str(direction or "").strip().lower(),
+                defaults["channel"]["device_style"],
+            )
         for kind in _TRACE_ENDPOINT_KINDS:
             # Blank styles are the defaults, so a blank cell and the default
             # written out agree.
             styles = {
                 "device_style": (row.get(f"{kind}_trace_device_endpoint_style") or "").strip()
-                or TRACE_ENDPOINT_DEFAULTS[kind]["device_style"],
+                or defaults[kind]["device_style"],
                 "device_color": (row.get(f"{kind}_trace_device_endpoint_color") or "").strip(),
                 "harness_style": (row.get(f"{kind}_trace_harness_endpoint_style") or "").strip()
-                or TRACE_ENDPOINT_DEFAULTS[kind]["harness_style"],
+                or defaults[kind]["harness_style"],
             }
             for name in ("device_style", "harness_style"):
                 if styles[name] and styles[name] not in TRACE_ENDPOINT_STYLES:
@@ -176,7 +231,9 @@ def append(**kwargs):
       art at this end of harness, channel and circuit traces: ``round``,
       ``trapezoidal``, ``square``, ``input``, ``output`` or ``none`` (nothing
       drawn, not even the text). Blank is ``trapezoidal`` for harnesses,
-      ``input`` for channels and
+      for channels the channel type's ``direction`` (``in`` draws ``input``,
+      ``out`` draws ``output``, a both-ways or blank direction draws
+      ``square``, an unknown one draws ``input``; see ``CHANNEL_DIRECTION_DEVICE_STYLES``) and
       ``none`` for circuits. Optional.
     - `harness_trace_device_endpoint_color`, `channel_trace_device_endpoint_color`,
       `circuit_trace_device_endpoint_color`: Fill of that device-side art,
@@ -186,8 +243,8 @@ def append(**kwargs):
       Blank is ``round`` for harnesses and circuits and ``none`` for channels. Optional.
 
       Leave these out unless the device breaks from the default, for example
-      ``channel_trace_device_endpoint_style="output"`` on a channel that leaves
-      the device, or ``"none"`` on a disconnect's faces. Give the harness values
+      ``"none"`` on a disconnect's faces, or a channel whose art should not
+      follow its channel type's direction. Give the harness values
       on every row of a connector and the channel values on every signal of a
       channel endpoint, the same each time: ``validate`` raises when they differ.
     """
@@ -217,7 +274,9 @@ def read(path_to_signals_list=None):
     Use this when a device or system build needs the rows of a signals list: a path, a file key, or the signals list of the revision that is open.
 
     Return signals-list rows from a path, file key, or the current project list.
-    A blank trace endpoint style reads as its default (``TRACE_ENDPOINT_DEFAULTS``).
+    A blank trace endpoint style reads as its default (``TRACE_ENDPOINT_DEFAULTS``),
+    except a blank ``channel_trace_device_endpoint_style``, which stays blank:
+    the drawing takes it from the channel type's direction.
     """
     path = path_to_signals_list or "signals list"
     rows = fileio.read_tsv(path)
@@ -225,6 +284,8 @@ def read(path_to_signals_list=None):
         for kind, defaults in TRACE_ENDPOINT_DEFAULTS.items():
             for name, column in (("device_style", "device_endpoint_style"), ("harness_style", "harness_endpoint_style")):
                 key = f"{kind}_trace_{column}"
+                if key == "channel_trace_device_endpoint_style":
+                    continue
                 if not (row.get(key) or "").strip():
                     row[key] = defaults[name]
     return rows

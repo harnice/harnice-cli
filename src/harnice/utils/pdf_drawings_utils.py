@@ -573,7 +573,19 @@ def carry_over_page_svgs(folder: str, pages: list[dict[str, Any]]) -> None:
         if os.path.exists(target):
             os.replace(temp, temp[: -len(".moving")])
             continue
-        os.replace(temp, target)
+        try:
+            os.replace(temp, target)
+        except OSError as exc:
+            # Put the drawing back under its old name so it is not lost.
+            os.replace(temp, temp[: -len(".moving")])
+            full_target = os.path.abspath(target)
+            raise OSError(
+                f"Could not move the page drawing {os.path.basename(temp[: -len('.moving')])} "
+                f"to {full_target} ({len(full_target)} characters): {exc}. If the name or "
+                "path is too long, shorten the page name or move the project to a shorter "
+                "folder. Windows allows 259 characters in a path unless long paths are "
+                "turned on (LongPathsEnabled), and Mac allows 255 in one file name."
+            ) from exc
         print(f"Harnice: page drawing moved to {os.path.basename(target)}")
 
     with open(record_path, "w", encoding="utf-8") as f:
@@ -657,6 +669,14 @@ def normalize_page_setup(data: Any) -> dict[str, Any]:
             raise KeyError(
                 f"page {i} missing text_replacements['tblock-key-pagedesc']"
             )
+        # The page name goes into file and folder names, and those paths are
+        # sent to Inkscape, so it is kept to characters that are safe everywhere.
+        if not re.fullmatch(r"[A-Za-z0-9 _.-]+", name) or name.endswith("."):
+            raise ValueError(
+                f"Page {i} name {name!r} can only use letters A-Z, numbers, spaces, "
+                "_ - and . (not at the end). The name is used in file names. "
+                "Rename the page."
+            )
         size = new_page.get("page_size_in", _BLANK_PAGE["page_size_in"])
         if isinstance(size, str):
             size = json.loads(size)
@@ -670,9 +690,15 @@ def normalize_page_setup(data: Any) -> dict[str, Any]:
         normalize_tblock_placement(new_page)
         names.append(name)
         pages.append(new_page)
-    dupes = {n for n in names if names.count(n) > 1}
+    # Windows and Mac treat capital and small letters as the same in file
+    # names, so names that only differ in case would share one file.
+    lower_names = [n.lower() for n in names]
+    dupes = {n for n in names if lower_names.count(n.lower()) > 1}
     if dupes:
-        raise ValueError(f"Duplicate page name(s): {', '.join(sorted(str(d) for d in dupes))}")
+        raise ValueError(
+            f"Duplicate page name(s): {', '.join(sorted(str(d) for d in dupes))}. "
+            "Names that only differ in capital letters count as the same."
+        )
     return {"pages": pages}
 
 
@@ -726,6 +752,28 @@ def strip_configuration_elements(svg_text: str) -> str:
     if not svg_text or ("configuration" not in svg_text and "<harness" not in svg_text):
         return svg_text
     return _CONFIGURATION_ELEMENT_RE.sub("", svg_text)
+
+
+def remove_unused_masters(svg_text: str) -> str:
+    """Remove each master that nothing on the page clones. Call it on the copy sent to Inkscape.
+
+    Every page carries every master, parked off-page at ``MASTERS_TRANSLATE``.
+    A page shows a master only through a ``<use href="#master">``. Masters with no
+    such link never print, but Inkscape still reads them and embeds their images.
+    """
+    start = svg_text.find('id="svg-master-contents-start"')
+    end = svg_text.find('id="svg-master-contents-end"')
+    if start < 0 or end < 0 or end < start:
+        return svg_text
+    inner = svg_text[svg_text.find(">", start) + 1 : svg_text.rfind("<", 0, end)]
+    for name in _top_level_group_ids(inner):
+        outer = _extract_element_outer_xml(svg_text, name)
+        if outer is None:
+            continue
+        rest = svg_text.replace(outer, "", 1)
+        if f'href="#{name}"' not in rest:
+            svg_text = rest
+    return svg_text
 
 
 _IMAGE_TAG_RE = re.compile(r"<image\b[^>]*>", re.IGNORECASE)

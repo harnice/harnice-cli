@@ -51,6 +51,20 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-12-16 — #1665: channel trace art follows the channel type direction
+
+**behavior** A blank `channel_trace_device_endpoint_style` now reads from the
+channel type's `direction` (`signals_list.CHANNEL_DIRECTION_DEVICE_STYLES`):
+`in` (also `input`, `rx`, `sink`, `load`, ...) draws `input`, `out` (also
+`output`, `tx`, `source`, `supply`, ...) draws `output`, and a both-ways
+direction (`bidirectional`, `inout`, `i/o`, `duplex`, ...) or a blank one
+draws `square`. An unlisted direction still draws `input`. Channels of `out` types used
+to draw `input` unless the build set `output`.
+
+A `build.py` that sets `channel_trace_device_endpoint_style="output"` on an
+`out` channel, or `"input"` on an `in` channel, may drop that argument.
+Keep any value that differs from what the direction now gives.
+
 ### 2026-12-12 — #1656: part drawings and round CAD solids
 
 **Added** `cad.revolve(model, stations)`, `cad.prism(model, x0, x1, profile)`,

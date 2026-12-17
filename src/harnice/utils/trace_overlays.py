@@ -32,6 +32,7 @@ import html
 import math
 import os
 import re
+import time
 import types
 from typing import Any
 
@@ -609,8 +610,10 @@ def draw(
     - `TypeError`: For setbacks that are not a dict of whole-number levels to
       distances.
     """
+    from harnice.gui import app_log
     from harnice.utils import svg_utils, system_utils
 
+    started = time.perf_counter()
     if not isinstance(name, str) or not _NAME_PATTERN.match(name):
         raise ValueError(
             f"Trace overlay name {name!r} must be letters, digits, '_', '.' and '-'."
@@ -1421,6 +1424,9 @@ def draw(
             f'{_HASH_ATTRIBUTE}="{_diagram_hash()}">\n'
             f"{_CONTENTS_OPEN}\n{markup}\n</g>\n</svg>\n"
         )
+    app_log.build_line(
+        "trace_overlay", name, (("ms", (time.perf_counter() - started) * 1000),)
+    )
     return {"svg": svg_path}
 
 

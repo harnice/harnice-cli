@@ -378,7 +378,7 @@ the list stays in `config.yaml` and this script leaves it unread.
         device_connector_mpn=...,   # XOR
         harness_connector_mpn=...,  # XOR — exactly one of these two
         # Trace end art: only where the device breaks from the default.
-        # channel_trace_device_endpoint_style="output",  # a channel that leaves the device
+        # channel_trace_device_endpoint_style="none",  # a disconnect's faces
     )
     chtype.signals(channel_type)    # list of required signal names
     chtype.parse(val)
@@ -608,8 +608,11 @@ Prevention: copy the URL from my message or from the table I gave you.
 - Additional columns are ok but discouraged due to consistency. If you need more columns, use data structures in build instructions.
 - Leave the trace endpoint columns (`{harness,channel,circuit}_trace_device_endpoint_style`,
   `_color`, `_harness_endpoint_style`) out unless the device breaks from the
-  default: harness trapezoidal/round, channel input/none, circuit none/round. A
-  channel that leaves the device sets `channel_trace_device_endpoint_style="output"`.
+  default: harness trapezoidal/round, channel from its channel type direction
+  (`in` draws input, `out` draws output, a both-ways or blank direction draws
+  square, an unknown one draws input) and none, circuit none/round. Do not set
+  `channel_trace_device_endpoint_style="output"` on an `out` channel; the
+  direction already draws it.
   A disconnect sets `harness_trace_device_endpoint_style="none"` and
   `channel_trace_device_endpoint_style="none"` on its faces. Set a value on
   every row of its connector (harness) or channel endpoint (channel).

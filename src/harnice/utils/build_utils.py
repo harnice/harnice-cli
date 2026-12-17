@@ -3,9 +3,11 @@ import inspect
 import json
 import math
 import os
+import time
 
 from harnice import fileio, state
 from harnice import build_sandbox
+from harnice.gui import app_log
 from harnice.lists import library_history
 from harnice.utils import library_utils, pdf_drawings_utils
 
@@ -67,6 +69,7 @@ def run_macro(
 
     os.makedirs(fileio.dirpath(None, base_directory=base_directory), exist_ok=True)
 
+    pull_started = time.perf_counter()
     library_utils.pull(
         {
             "mpn": macro_part_number,
@@ -110,7 +113,19 @@ def run_macro(
         f"Harnice: running macro {macro_part_number} to make {artifact_id}"
         + (f" for {owner}" if owner else "")
     )
-    build_sandbox.run_path(script_path, run_name="__main__", init_globals=init_globals)
+    run_started = time.perf_counter()
+    try:
+        build_sandbox.run_path(script_path, run_name="__main__", init_globals=init_globals)
+    finally:
+        # The pull happens before the "running macro" line, so it is logged apart.
+        app_log.build_line(
+            "macro",
+            macro_part_number,
+            (
+                ("pull_ms", (run_started - pull_started) * 1000),
+                ("run_ms", (time.perf_counter() - run_started) * 1000),
+            ),
+        )
 
 
 def lookup_outputcsys_from_lib_used(instance, outputcsys, base_directory=None):
