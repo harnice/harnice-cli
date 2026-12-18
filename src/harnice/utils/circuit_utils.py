@@ -62,7 +62,8 @@ def squeeze_instance_between_ports_in_circuit(
 
     Assigns the specified instance to a port number in the circuit, incrementing
     the port numbers of all instances that were at or after that port number.
-    Circuit instances (`item_type=="circuit"`) are skipped and not renumbered.
+    Circuit instances (`item_type=="circuit"`) and instances with no port number
+    are skipped and not renumbered.
 
     **Args:**
     - `instance_name` (str): Name of the instance to insert into the circuit.
@@ -79,7 +80,10 @@ def squeeze_instance_between_ports_in_circuit(
             if instance.get("item_type") == "circuit":
                 continue
             old_port_number = instance.get("circuit_port_number")
-            if int(instance.get("circuit_port_number")) < new_circuit_port_number:
+            # Instances with no port number span the circuit, so none shifts.
+            if old_port_number in ("", None):
+                continue
+            if int(old_port_number) < new_circuit_port_number:
                 continue
             else:
                 instances.modify(

@@ -1361,7 +1361,7 @@ def build_flattened_network_master_svg_text(rows=None, style=None):
             lines.append(
                 f'<polyline data-segment-id="{xml_escape(seg_id)}" '
                 f'points="{points_attr}" fill="none" '
-                f'stroke="#3a6ea5" stroke-width="{seg_stroke}" stroke-linecap="round" '
+                f'stroke="#808080" stroke-width="{seg_stroke}" stroke-linecap="round" '
                 f'stroke-linejoin="round" opacity="0.35"/>'
             )
             mid = polyline_midpoint(path)

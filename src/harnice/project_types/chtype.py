@@ -51,7 +51,7 @@ channel type.
 - This does **not** filter rows; it only locates the TSV file that defines
     all channel types for the given `lib_repo`.
     """
-    chid, lib_repo = parse(channel_type)
+    chid, lib_repo = _parse_required(channel_type)
     return os.path.join(library_utils.get_local_path(lib_repo), "channel_types.tsv")
 
 
@@ -61,19 +61,47 @@ def parse(val):
 
     Convert stored string into a tuple (chid:int, lib_repo:str).
     Handles both single tuples and extracts first tuple from lists.
+    A blank value returns ``None``.
+
+    **Raises:**
+    - `ValueError`: If the value is not blank and is not a channel type.
     """
     if not val:
         return None
-    if isinstance(val, tuple):
-        chid, lib_repo = val
-    else:
-        parsed = ast.literal_eval(str(val))
+    try:
+        parsed = val if isinstance(val, tuple) else ast.literal_eval(str(val))
         # If it's a list, take the first tuple
         if isinstance(parsed, list):
-            chid, lib_repo = parsed[0]
-        else:
-            chid, lib_repo = parsed
-    return (int(chid), str(lib_repo).strip())
+            parsed = parsed[0]
+        chid, lib_repo = parsed
+        return (int(chid), str(lib_repo).strip())
+    except (ValueError, TypeError, SyntaxError, IndexError):
+        raise ValueError(f"malformed channel type: '{val}'") from None
+
+
+def _parse_required(channel_type):
+    """``parse``, for a caller that cannot go on without a channel type."""
+    parsed = parse(channel_type)
+    if parsed is None:
+        raise ValueError(f"malformed channel type: '{channel_type or ''}'")
+    return parsed
+
+
+def _parse_list(val):
+    """Every channel type in a ``compatible_channel_types`` cell: blank, one tuple, or a list or tuple of them."""
+    text = str(val or "").strip()
+    if not text:
+        return []
+    try:
+        values = ast.literal_eval(text)
+    except (ValueError, TypeError, SyntaxError):
+        values = text
+    several = isinstance(values, list) or (
+        isinstance(values, tuple) and all(isinstance(value, tuple) for value in values)
+    )
+    if not several:
+        values = [values]
+    return [_parse_required(value) for value in values]
 
 
 def compatibles(channel_type):
@@ -102,26 +130,11 @@ channel type.
     - Single tuple: `(1, "library_repo")`
     - List of tuples: `[(1, "library_repo"), (2, "library_repo")]`
     """
-    channel_type_id, lib_repo = parse(channel_type)
+    channel_type_id, lib_repo = _parse_required(channel_type)
 
     for row in _rows((channel_type_id, lib_repo)):
-        if int(row.get("channel_type_id")) == channel_type_id:
-            signals_str = row.get("compatible_channel_types", "").strip()
-            if not signals_str:
-                return []
-
-            # Parse the AST-formatted string
-            parsed_value = ast.literal_eval(signals_str)
-
-            # Normalize to list format
-            if isinstance(parsed_value, tuple):
-                # Single tuple, wrap it in a list
-                return [parsed_value]
-            elif isinstance(parsed_value, list):
-                # Already a list of tuples
-                return parsed_value
-            else:
-                return []
+        if str(row.get("channel_type_id", "")).strip() == str(channel_type_id):
+            return _parse_list(row.get("compatible_channel_types"))
 
     return []
 
@@ -152,7 +165,7 @@ with it.
     explicitly listed as compatible with it.
     """
     output = []
-    output.append(parse(channel_type))
+    output.append(_parse_required(channel_type))
     for compatible in compatibles(channel_type):
         output.append(compatible)
     return output
@@ -181,7 +194,7 @@ Return the list of signal names associated with a specific channel type.
 - The `signals` column is expected to be a comma-separated string, for
     example: `"CAN_H, CAN_L, SHIELD"`.
     """
-    chid, lib_repo = parse(channel_type)
+    chid, lib_repo = _parse_required(channel_type)
 
     for row in _rows(channel_type):
         if str(row.get("channel_type_id", "")).strip() == str(chid):
@@ -219,7 +232,7 @@ type.
     beyond the core ones like `channel_type_id`, `signals`, and
     `compatible_channel_types`.
     """
-    chid, lib_repo = parse(channel_type)
+    chid, lib_repo = _parse_required(channel_type)
 
     # Same on-disk file as path() / signals() / compatibles(): <lib>/channel_types.tsv
     for row in _rows(channel_type):

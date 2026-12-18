@@ -485,16 +485,8 @@ def validate(path=None, verbose=True):
                 f"(connector_id={(row.get('connector_id') or '').strip()!r})"
             )
 
-        try:
-            channel_type = chtype.parse(row.get("channel_type"))
-        except Exception:
-            raise TypeError(
-                "Channel type is not formatted correctly. See for more: "
-                "https://harnice.io/concepts/channel_types/"
-            )
-
         signal = (row.get("signal") or "").strip()
-        if signal not in chtype.signals(channel_type):
+        if signal not in chtype.signals(row.get("channel_type")):
             raise ValueError(
                 f"Signal {signal} is not a valid signal of its channel type"
             )

@@ -49,9 +49,6 @@ _channel_requirement_counters = {}
 # Per-(device_refdes, channel_id) satisfaction counter for resolve(); starts at 1 per channel.
 _channel_satisfaction_counters = {}
 
-# Imaginary channel unique identifier (when an imaginary channel that is not required is minted, it gets a sequential uuid)
-imaginary_counter = 0
-
 # Lookup dictionaries storing which harness each connector of each passthrough or channel is part of
 passthrough_harness_lookup = {}
 channel_harness_lookup = {}
@@ -886,8 +883,20 @@ def route(
         )
         _reject_unmated_loopback(orientation)
         step = _next_step()
-        prefix = "imaginary-satisfaction" if satisfaction else "imaginary-requirement"
-        imaginary_id = f"{prefix}-{step}"
+        if satisfaction:
+            # Number per passthrough device so channels that share a disconnect
+            # each get their own id; ``step`` stays the channel's route step.
+            used_ids = {
+                row.get("passthrough_channel_id")
+                for row in map_rows
+                if row.get("passthrough_device_refdes") == intended_device_refdes
+            }
+            n = 1
+            while f"imaginary-satisfaction-{n}" in used_ids:
+                n += 1
+            imaginary_id = f"imaginary-satisfaction-{n}"
+        else:
+            imaginary_id = f"imaginary-requirement-{step}"
         # Same type on each A/B side as the device sitting there, so the
         # from/to type path reads type X, type X, type Y, type Y.
         if orientation == 1:

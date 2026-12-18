@@ -51,6 +51,34 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-12-17 — branch 1692-notes-should-wrap-in-the-table: table text wraps
+
+**Behavior** `svg_utils.table` wraps cell text at spaces when it is wider than
+its cell, and makes the row taller when the wrapped lines need it. Before, the
+text ran past the cell border. This covers every table macro, such as
+`build_notes_table`, `revision_history_table`, and `bom_table_bottom_up`.
+`row_height` is now the smallest height of a row. Text that fits prints as
+before, and a single word wider than its cell is not split. The arguments did
+not change. A script that places something by adding up `row_height` values
+must read the row positions from the finished SVG instead. A table with
+wrapped text is taller, so check that it still fits on its PDF page.
+
+### 2026-12-17 — #1685: malformed channel types are named in the error
+
+**behavior** Every `chtype` function raises `ValueError: malformed channel
+type: '...'` for text that is not a channel type, and for a malformed entry in
+`compatible_channel_types`. Before, the error was a `TypeError`,
+`SyntaxError`, `IndexError`, or an unrelated `ValueError`. `chtype.parse` still
+returns `None` for a blank value. The other functions raise on one. Drawing a trace whose
+channel type is malformed, or whose library cannot be found, now stops the
+build unless the instance has its own `base_color`. Before, it drew the rainbow
+placeholder. Correct the channel type where it is set. A script that catches
+`TypeError` or `SyntaxError` from `chtype` must catch `ValueError`.
+
+**behavior** `circuit_utils.squeeze_instance_between_ports_in_circuit` skips
+instances with no `circuit_port_number` instead of failing on them. No change
+is needed.
+
 ### 2026-12-16 — #1665: channel trace art follows the channel type direction
 
 **behavior** A blank `channel_trace_device_endpoint_style` now reads from the
@@ -64,6 +92,21 @@ to draw `input` unless the build set `output`.
 A `build.py` that sets `channel_trace_device_endpoint_style="output"` on an
 `out` channel, or `"input"` on an `in` channel, may drop that argument.
 Keep any value that differs from what the direction now gives.
+
+### 2026-12-15 — branch 1624-imaginary-passthrough-ids: imaginary passthrough channels get their own id
+
+**Behavior** `passthrough_map.resolve()` numbers the imaginary channels it
+adds per passthrough device. When several channels cross a full disconnect,
+they now get `imaginary-satisfaction-1`, `-2`, `-3` instead of all getting
+`imaginary-satisfaction-1`. Each new one takes the lowest number not yet
+used on that device. The `satisfaction` column is unchanged: it is still the
+step in the channel's route. Routing is unchanged.
+
+A `build.py` that pasted `intended_channel_id='imaginary-satisfaction-1'`
+for several channels on the same device from an old
+`manual_map_passthrough_python_equiv` column should give each of those
+`passthrough_map.route()` calls a different number. Copy the new values from
+`maps/passthrough.tsv` after a rebuild.
 
 ### 2026-12-12 — #1656: part drawings and round CAD solids
 

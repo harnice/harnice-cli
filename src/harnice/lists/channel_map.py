@@ -490,15 +490,9 @@ def _reject_if_incompatible_with_junction(from_key, junction_id, channels):
         other_type = row.get("from_channel_type")
         compatible = False
         if from_type and other_type:
-            try:
-                parsed_from = chtype.parse(from_type)
-                parsed_other = chtype.parse(other_type)
-            except (ValueError, TypeError, SyntaxError):
-                parsed_from = parsed_other = None
-            if parsed_from is not None and parsed_other is not None:
-                compatible = parsed_from in chtype.is_or_is_compatible_with(
-                    other_type
-                ) or parsed_other in chtype.is_or_is_compatible_with(from_type)
+            compatible = chtype.parse(from_type) in chtype.is_or_is_compatible_with(
+                other_type
+            ) or chtype.parse(other_type) in chtype.is_or_is_compatible_with(from_type)
         if not compatible:
             raise ValueError(
                 f"Cannot map {from_key} onto multi_ch_junction_key={junction_id!r}: "

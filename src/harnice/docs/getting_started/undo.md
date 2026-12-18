@@ -27,6 +27,7 @@ Each change remembers enough to put the work back, and enough to put it forward 
 | Text | The text and the cursor, in the file you were editing |
 | A PDF drawing | That page of the drawing |
 | A mate on the physical model | The mates as they were |
+| The available network in the 3D layout | The nodes and segments as they were. One drag is one change |
 | Which page of the project you were on | That page, including an instance and the document open inside it |
 
 A diagram change remembers the drawing itself. Junction dots, corner boxes, labels along a wire, the rubber-band preview, and the handles you drag are left out. They are drawn again from the wires when the sheet comes back, so undo does not have to freeze a highlight that was only there for the current gesture.

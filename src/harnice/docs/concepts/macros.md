@@ -384,7 +384,9 @@ For each **segment** it calls `basic_segment_generator` as a **child macro**, or
 - `scale` — drawing scale (same numbers as PDF titleblock scales A/B/C).
 - `rotation` — optional, degrees (documented on the macro; placement uses flattened-network angles).
 - `dimension` — 0–100, opacity of segment length dimensions. Default harness overview passes `0` (hidden); omit for fully opaque (100).
+- `font_size` — optional, printed size of all dimension text in points, at any scale (default 8): segment lengths, flying leads and `linear_dimensions`. Passed to the segment macros. Flagnote text comes from the flagnote drawings and is not affected.
 - `trace_path_item_types` — optional list of `item_type`s to draw as paths along the bundle instead of as symbols.
+- `linear_dimensions` — optional list, one entry per dimension. Each entry is a tuple of two dicts, from and to, each with the key `instance_name` and optionally `output_csys` (left out, the point is that instance's origin): `[({"instance_name": "P1", "output_csys": "out1"}, {"instance_name": "P2", "output_csys": "out1"})]`. Each draws the straight distance between the two output csys points, in inches, on the left of from → to (swap them to flip sides). Points are located like anything placed on that output csys. The macro does not know what the points are. A missing instance or output csys stops the build with an error naming the entry. Default `[]`.
 - `flying_lead_splay_angle` — optional, degrees between neighboring conductors on every flying-lead segment (default 10), passed to `flying_lead_generator` as `splay_angle`. Flying-lead segments are drawn before anything is placed, so terminals find their `flying_lead_end` csys. Placement chains are resolved against the full instances file.
 
 **Writes:** `{pn-rev}-{artifact_id}-master.svg` (`output svg`).
@@ -400,6 +402,7 @@ Draws one segment: a stroked line whose width is the bundle diameter, plus an op
 - `instance` — one instances-list row, `item_type` must be `segment`, with `length` and `diameter`. Optional `length_tolerance` and `appearance`.
 - `dimension` — 0–100 opacity (default 50 if omitted).
 - `dimension_units` — `"in"` (default), `"mm"`, or `"ft"`. Instance length is always inches; the label is converted.
+- `font_size` — printed size of the dimension text in points (default 8).
 - `scale` — formboard scale, used so dimension text stays a readable size on the sheet.
 
 **Writes:** `{artifact_id}-drawing.svg`.
@@ -434,7 +437,7 @@ for conductor in instances.read():
 
 **Args:**
 
-- `instance`, `dimension`, `dimension_units`, `scale` — same as `basic_segment_generator`.
+- `instance`, `dimension`, `dimension_units`, `font_size`, `scale` — same as `basic_segment_generator`.
 - `splay_angle` — optional, degrees between neighboring conductors (default 10). `standard_harnice_formboard` passes its `flying_lead_splay_angle`.
 
 **Writes:** `{artifact_id}-drawing.svg`; `csys_children` / `parent_csys_outputcsys_name` on each conductor-segment row of the segment; and `csys_children` plus `parent_csys_instance_name` / `parent_csys_outputcsys_name` (the segment, `origin`) on each cavity at the `flying leads` connector.
@@ -449,6 +452,9 @@ Draws conductor and/or cable routes across the bundle network in the same flatte
 - `trace_item_types` — list (or a single string) in back-to-front order. Defaults to `["conductor", "cable"]`.
 - `input_instances` — optional filter; non-conductor/cable rows are ignored, so you can reuse a formboard list. Omit to draw every conductor/cable.
 - `scale` — default `1`.
+- `setback` — inches of harness, at full size, to start each trace and its end labels back from both ends. Default `4`; `0` starts them at the ends.
+- `spacing` — inches between the centers of parallel traces, at full size. Defaults to the project's trace overlay `segment_spacing` if that has been changed, otherwise `0.2`.
+- `font_size` — printed height of the trace labels in points, whatever the `scale`. Defaults to the project's trace overlay `label_font_size` if that has been changed, otherwise `6`.
 
 **Writes:** `{pn-rev}-{artifact_id}-master.svg`.
 

@@ -670,7 +670,7 @@ if generate_outputs:
     # to modify that macro's trace layout appearance. 
     svg_utils.regenerate_trace_overlays(
         style={
-            "label_font_size": 4 * 96 / 72,  # 4 pt printed
+            "label_font_size": 4 * 96 / 72,  # overlay default; the layouts below then print 6 pt
             "segment_spacing": 1.5,
             "stroke_width": 0.5 / 96,
             "min_label_segment_length": None,
@@ -687,7 +687,7 @@ if generate_outputs:
         artifact_id="conductor_layout-1",
         trace_item_types=["conductor"],
         scale=scales.get("A"),
-        setback=3,  # inches of harness: each trace starts 3 in back from its ends
+        setback=4,  # inches of harness: each trace starts 4 in back from its ends
     )
     build_utils.run_macro(
         "trace_layout_visualizer",
@@ -696,7 +696,7 @@ if generate_outputs:
         artifact_id="cable_layout-1",
         trace_item_types=["cable"],
         scale=scales.get("A"),
-        setback=3,  # inches of harness: each trace starts 3 in back from its ends
+        setback=4,  # inches of harness: each trace starts 4 in back from its ends
     )
     build_utils.run_macro(
         "circuit_visualizer",

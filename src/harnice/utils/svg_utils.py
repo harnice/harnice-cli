@@ -1,3 +1,4 @@
+import html
 import os
 import re
 import math
@@ -10,6 +11,17 @@ from harnice.utils import appearance
 # drawing puts on a PDF at its default scale uses one of these two sizes.
 TEXT_SIZE_PX = 8 * 96 / 72  # 8 pt
 TRACE_LABEL_SIZE_PX = 4 * 96 / 72  # 4 pt, printed trace overlay labels
+
+# Arial widths of the characters from space to "~", in 1/1000 of the font size.
+# Kept here so a table wraps the same on a computer without Arial.
+_ARIAL_CHAR_WIDTHS = [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+]
 
 # Defaults for harness Analyze overlays and system block-diagram traces.
 # ``trace_overlay_style`` starts as a copy of this at each build. A script
@@ -497,6 +509,13 @@ def _even_turns(points, widths=None):
     return out, out_widths
 
 
+# Drawn in place of an appearance that is missing or has no base_color.
+PLACEHOLDER_APPEARANCE = {
+    "base_color": "red",
+    "perpstripe": ["orange", "yellow", "green", "blue", "purple"],
+}
+
+
 def draw_styled_path(
     spline_points, stroke_width_inches, appearance_dict, local_group, linecap="round"
 ):
@@ -527,9 +546,7 @@ def draw_styled_path(
 
     parsed_appearance = appearance.parse(appearance_dict) if appearance_dict else None
     if not parsed_appearance or not parsed_appearance.get("base_color"):
-        appearance_dict = appearance.parse(
-            "{'base_color':'red', 'perpstripe':['orange','yellow','green','blue','purple']}"
-        )
+        appearance_dict = appearance.parse(PLACEHOLDER_APPEARANCE)
         stroke_width_inches = 0.01
     else:
         appearance_dict = parsed_appearance
@@ -963,7 +980,7 @@ def table(
     - `font_size` *(number, default=8 * 96 / 72)* Default font size (px) for all text. The default prints at 8 pt.
     - `font_family` *(string, default=helvetica)* Default font family (e.g., "Arial", "Helvetica")
     - `font_weight`*(`BIU`, default=None)* Add each character for bold, italic, or underline
-    - `row_height` *(number, default=18)* Self-explanatory (px)
+    - `row_height` *(number, default=15.36)* Smallest height of the row (px). Wrapped text can make the row taller
     - `padding` *(number, default=3)* Default text inset from border if not center or middle justified
     - `line_spacing` *(number, default=14)* Vertical spacing between multi-line text entries
     - `justify` *(`left` | `center` | `right`, default=center)* Default horizontal alignment
@@ -1068,9 +1085,11 @@ def table(
 
     The value of each column key may take one of the following forms:
 
-    - string or number → single-line text, prints directly
-    - list[str] → multi-line text where the 0th element prints highest within the cell. Use format key `line_spacing` as needed.
+    - string or number → text, wrapped at spaces when it is wider than the cell
+    - list[str] → multi-line text where the 0th element prints highest within the cell. An element wider than the cell wraps too. Use format key `line_spacing` as needed.
     - dict → custom
+
+    A row gets taller when wrapped text needs more than its `row_height`. A single word wider than the cell is not split.
 
     ### Importing a Symbol into a Cell
 
@@ -1184,6 +1203,31 @@ def table(
         _apply_format_layer(style, format_dict.get(row_format_key))
         return style
 
+    def _wrap_line(text, width, style):
+        """Split one line of text at spaces so each piece fits inside the cell padding."""
+
+        def text_width(words):
+            total = 0
+            for char in html.unescape(words):
+                if " " <= char <= "~":
+                    total += _ARIAL_CHAR_WIDTHS[ord(char) - ord(" ")]
+                else:
+                    total += 1000 if ord(char) >= 0x2E80 else 600
+            if "B" in (style["font_weight"] or ""):
+                total *= 1.07
+            return total * style["font_size"] / 1000
+
+        available = width - 2 * style["padding"]
+        if text_width(text) <= available:
+            return [text]
+        lines = []
+        for word in text.split():
+            if lines and text_width(f"{lines[-1]} {word}") <= available:
+                lines[-1] = f"{lines[-1]} {word}"
+            else:
+                lines.append(word)
+        return lines or [text]
+
     def _generate_symbol_placeholder(instance_name, bubble_x, bubble_y):
         """Generates the SVG group structure placeholder."""
         svg_lines = []
@@ -1235,13 +1279,7 @@ def table(
             svg_primitives.append(symbol_xml)
 
         else:
-            text_lines = (
-                [str(content)]
-                if isinstance(content, (str, int, float))
-                else [str(line) for line in content]
-                if isinstance(content, list)
-                else []
-            )
+            text_lines = content if isinstance(content, list) else []
             if not text_lines:
                 return "", []
 
@@ -1325,12 +1363,30 @@ def table(
     if layout["build_direction"] == "up":
         content_list = list(reversed(content_list))
 
-    row_heights = [
-        _resolve_style(row.get("format_key"), {}, format_dict, columns).get(
-            "row_height", DEFAULTS["row_height"]
-        )
-        for row in content_list
-    ]
+    # Wrap the text first, because wrapped text can make its row taller.
+    row_cells = []
+    row_heights = []
+    for row in content_list:
+        row_key = row.get("format_key")
+        row_height = _resolve_style(row_key, {}, format_dict, columns)["row_height"]
+        cells = dict(row.get("columns", {}))
+        for col in columns:
+            content = cells.get(col["name"])
+            if isinstance(content, (str, int, float)):
+                content = [content]
+            if not isinstance(content, list):
+                continue
+            style = _resolve_style(row_key, col, format_dict, columns)
+            lines = []
+            for line in content:
+                lines.extend(_wrap_line(str(line), col["width"], style))
+            cells[col["name"]] = lines
+            if len(lines) > len(content):
+                text_height = (len(lines) - 1) * style["line_spacing"] + style["font_size"]
+                row_height = max(row_height, text_height + 2 * style["padding"])
+        row_cells.append(cells)
+        row_heights.append(row_height)
+
     total_table_height = sum(row_heights)
     row_height_0 = row_heights[0]
 
@@ -1353,7 +1409,7 @@ def table(
         for col_index, col_def in enumerate(columns):
             col_name = col_def["name"]
             col_width = col_def["width"]
-            cell_content = row_data.get("columns", {}).get(col_name)
+            cell_content = row_cells[row_index].get(col_name)
             cell_style = _resolve_style(row_key, col_def, format_dict, columns)
             cell_x_start = col_x_starts[col_index]
 
@@ -1612,17 +1668,12 @@ _TRACE_MIN_TURN_RADIUS_SPACINGS = 3.0
 
 def _channel_type_default_appearance(item, channel_type, signal):
     """Appearance from channel_types.tsv for a channel trace or a signal trace."""
-    try:
-        from harnice.project_types import chtype
+    from harnice.project_types import chtype
 
-        if item == "circuit":
-            by_sig = chtype.signal_default_appearances(channel_type)
-            spec = by_sig.get(signal) if signal else None
-            return spec if isinstance(spec, dict) else None
-        if item in ("channel", "harness-channel"):
-            return chtype.channel_default_appearance(channel_type)
-    except Exception:
-        return None
+    if item == "circuit":
+        return chtype.signal_default_appearances(channel_type).get(signal)
+    if item in ("channel", "harness-channel"):
+        return chtype.channel_default_appearance(channel_type)
     return None
 
 
@@ -1685,9 +1736,13 @@ def _draw_trace_with_widths(points, widths, appearance_dict, local_group, round_
     one stroke; between two widths the trace tapers along the same curve. The
     tapers are plain: stripes are only drawn on the strokes. ``round_ends`` is
     true for round caps on both ends, false for flat ends, or a pair for the
-    start and the end.
+    start and the end. An appearance that is missing or has no ``base_color``
+    draws the rainbow placeholder.
     """
     parsed = appearance.parse(appearance_dict)
+    if not parsed or not parsed.get("base_color"):
+        appearance_dict = PLACEHOLDER_APPEARANCE
+        parsed = appearance.parse(appearance_dict)
     layers = [(parsed["base_color"], 0.0)]
     if parsed.get("outline_color"):
         # draw_styled_path insets the base color by 0.5 px.
@@ -2584,13 +2639,10 @@ def _layout_segment_lanes(graph, input_instances, instance_paths, segment_spacin
         if channel_type not in channel_type_facts:
             names, against = [], False
             if channel_type:
-                try:
-                    from harnice.project_types import chtype
+                from harnice.project_types import chtype
 
-                    names = chtype.signals(channel_type)
-                    against = str(chtype.attribute(channel_type, "direction") or "").strip() == "in"
-                except Exception:
-                    pass
+                names = chtype.signals(channel_type)
+                against = str(chtype.attribute(channel_type, "direction") or "").strip() == "in"
             channel_type_facts[channel_type] = (names, against)
         return channel_type_facts[channel_type]
 

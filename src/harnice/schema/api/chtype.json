@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.13.4/src/harnice/schema/api/chtype.json",
-  "version": "0.13.4",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.15.5/src/harnice/schema/api/chtype.json",
+  "version": "0.15.5",
   "title": "Harnice build API: chtype",
   "description": "Public functions of harnice.project_types.chtype. A build.py calls them as chtype.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "chtype",
@@ -12,7 +12,7 @@
     {
       "id": "chtype.parse",
       "summary": "Use this when a build has a channel type as stored text and needs the (channel_type_id, lib_repo) pair.",
-      "description": "Convert stored string into a tuple (chid:int, lib_repo:str).\nHandles both single tuples and extracts first tuple from lists.",
+      "description": "Convert stored string into a tuple (chid:int, lib_repo:str).\nHandles both single tuples and extracts first tuple from lists.\nA blank value returns ``None``.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -21,7 +21,13 @@
         "required": [
           "val"
         ]
-      }
+      },
+      "raises": [
+        {
+          "type": "ValueError",
+          "description": "If the value is not blank and is not a channel type."
+        }
+      ]
     },
     {
       "id": "chtype.signals",
