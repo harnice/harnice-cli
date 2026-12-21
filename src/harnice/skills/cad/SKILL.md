@@ -54,7 +54,8 @@ A device body is `fileio.path("body")` (`body.step`). Its nodes are
 `nodes` in `fileio.path("attributes")` (`attributes.json`). A
 system arrangement is `fileio.path("physical assembly")` (`physical.json`).
 The system page rewrites `fileio.path("assembly")` (`assembly.step`) from
-that file.
+that file. A placed subsystem is one solid there, from its own
+`assembly.step`.
 
 You do not hand-write `body.step`, `assembly.step`, or `signals.tsv`.
 Distances you type are inches.

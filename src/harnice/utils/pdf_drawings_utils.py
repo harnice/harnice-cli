@@ -10,8 +10,9 @@ import re
 import tempfile
 from io import BytesIO
 from typing import Any
+from xml.etree import ElementTree
 
-from harnice import fileio, state
+from harnice import cli, fileio, state
 
 DEFAULT_SCALES = {"A": 0.25, "B": 0.3, "C": 1.0}
 DEFAULT_ARTIFACT_ID = "pdf_drawing-1"
@@ -863,6 +864,83 @@ def rasterize_linked_images(svg_text, svg_directory=None, search_roots=None):
         return _IMAGE_HREF_RE.sub(replace_href, tag)
 
     return _IMAGE_TAG_RE.sub(replace_tag, svg_text)
+
+
+def add_pdf_links(writer, page_number: int, svg_text: str) -> None:
+    """Make every linked table cell of a page clickable in the PDF.
+
+    ``svg_utils.table`` puts ``data-href`` on the ``<rect>`` of a linked cell.
+    Masters are shown through ``<use>`` clones, so each clone is followed to find
+    where its cells are on the page. ``writer`` is a pypdf ``PdfWriter`` and
+    ``page_number`` is the 0-based page that was made from ``svg_text``.
+    """
+    from pypdf import Transformation
+    from pypdf.annotations import Link
+
+    if "data-href=" not in svg_text:
+        return
+    try:
+        root = ElementTree.fromstring(svg_text.encode("utf-8"))
+    except ElementTree.ParseError as exc:
+        cli.warn(f"PDF page {page_number + 1} has no clickable links; its SVG cannot be read: {exc}")
+        return
+    by_id = {}
+    for element in root.iter():
+        by_id.setdefault(element.get("id"), element)
+
+    page = writer.pages[page_number]
+    page_w, page_h = float(page.mediabox.width), float(page.mediabox.height)
+    view_box = [float(v) for v in re.split(r"[\s,]+", (root.get("viewBox") or "").strip()) if v]
+    if len(view_box) != 4:
+        view_box = [0.0, 0.0, page_w * 96 / 72, page_h * 96 / 72]
+    left, top, width, height = view_box
+
+    def local_transform(element):
+        """The element's own ``transform`` (and a clone's x/y) as one matrix."""
+        result = Transformation()
+        if element.tag.endswith("}use"):
+            result = result.translate(float(element.get("x") or 0), float(element.get("y") or 0))
+        # The last transform in the list is the first one applied.
+        for name, text in reversed(re.findall(r"(\w+)\s*\(([^)]*)\)", element.get("transform") or "")):
+            v = [float(n) for n in re.split(r"[\s,]+", text.strip())]
+            if name == "matrix":
+                result = result.transform(Transformation(tuple(v)))
+            elif name == "translate":
+                result = result.translate(v[0], v[1] if len(v) > 1 else 0)
+            elif name == "scale":
+                result = result.scale(v[0], v[1] if len(v) > 1 else v[0])
+            elif name == "rotate":
+                cx, cy = v[1:3] if len(v) == 3 else (0, 0)
+                result = result.translate(-cx, -cy).rotate(v[0]).translate(cx, cy)
+        return result
+
+    def walk(element, outer):
+        matrix = local_transform(element).transform(outer)
+        url = element.get("data-href")
+        if url:
+            x, y = float(element.get("x")), float(element.get("y"))
+            w, h = float(element.get("width")), float(element.get("height"))
+            corners = [
+                matrix.apply_on(corner)
+                for corner in ((x, y), (x + w, y), (x, y + h), (x + w, y + h))
+            ]
+            xs = [(cx - left) * page_w / width for cx, _cy in corners]
+            ys = [page_h - (cy - top) * page_h / height for _cx, cy in corners]
+            # The masters themselves are parked off the page. Only clones show.
+            if max(xs) > 0 and min(xs) < page_w and max(ys) > 0 and min(ys) < page_h:
+                writer.add_annotation(
+                    page_number,
+                    Link(rect=(min(xs), min(ys), max(xs), max(ys)), border=[0, 0, 0], url=url),
+                )
+        if element.tag.endswith("}use"):
+            href = element.get("href") or element.get("{http://www.w3.org/1999/xlink}href") or ""
+            target = by_id.get(href[1:]) if href.startswith("#") else None
+            if target is not None:
+                walk(target, matrix)
+        for child in element:
+            walk(child, matrix)
+
+    walk(root, Transformation())
 
 
 def extra_project_masters() -> list[dict[str, str]]:

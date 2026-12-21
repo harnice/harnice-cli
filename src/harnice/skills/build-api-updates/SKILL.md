@@ -51,6 +51,98 @@ The stock build instructions in `src/harnice/defaults/` are part of it too.
 Newest first. Each entry has the date, the pull request, what changed, and
 how to update a script.
 
+### 2026-12-19 — branch 1702-release-ticket-updates: release ticket link
+
+**Added** `release_ticket_url`, a revision history column for the web address
+of the release ticket. `releaseticket` is still the text. Fill both in on the
+revision history page: `rev_history.overwrite` raises on either one. The
+`revision_history_table` macro has a TICKET column, and the cell is a link in
+the PDF. The table is 0.75 in wider, so check that it still fits on its PDF
+page.
+
+**Added** `svg_utils.table` takes `{"text": "T-100", "url": "https://..."}` as
+a cell. It prints as a link, and is clickable in a PDF made by the
+`pdf_generator` macro.
+
+No script needs an edit. An existing project keeps its own copy of each macro.
+To get the ticket column and the link, delete `revision_history_table.py` and
+`pdf_generator.py` from their folders under `instance_data/macro/` and build.
+Ask me first if I changed either copy.
+
+### 2026-12-18 — branch 1658-subsystem-trace-overlays: copied SVG groups keep their namespaces
+
+**Behavior** `svg_utils.find_and_replace_svg_group` also declares the namespace
+prefixes the copied content uses (such as `xlink`) on the destination file's
+root tag. Before, a PDF page that held a physical drawing was not valid XML,
+and the build printed `Namespace prefix xlink for href on image is not
+defined`. No edit is needed.
+
+### 2026-12-18 — branch 1658-subsystem-trace-overlays: subsystem symbols carry every trace overlay
+
+**Behavior** The `subsystem_symbol` macro copies every overlay in
+`trace_overlays/` into the symbol's system diagram, in place of the last
+build's channel and circuit traces. One shows: `skinny-channels` when
+`show_channel_traces` is True, else `skinny-circuits` when
+`show_circuit_traces` is True, else none. When that overlay was not drawn, the
+first one by name shows. While an overlay shows, the symbol hides its wires,
+mating connectors and harness labels.
+
+Trace overlay in the placed subsystem's properties sets what it shows in the
+parent: adopt (the default), none, or one overlay by name. Adopt shows the
+overlay the parent shows, in Analyze and on each sheet, or none when the symbol
+does not have it. With none, the symbol's plain wires show.
+
+**Added** `system_symbol_utils.adopt_trace_overlays(diagram_text, names)`. It
+sets the subsystems in a block diagram to follow a sheet that shows the
+overlays in `names`. `block-diagram-svg-exporter` calls it, so pull that macro
+again in existing projects. A custom sheet macro should call it on the block
+diagram text before drawing.
+
+No call changes. Run `subsystem_symbol` after the `trace_overlays` calls, as the
+stock build instructions do, or the symbol misses the overlays drawn after it.
+The symbol also names each device inside it (`data-harnice-refdes`), so the
+parent's Analyze view can open them one by one. Rebuild the subsystem, pull it
+again and build the parent to get this.
+
+A build that draws no overlays gives the same
+symbol as before.
+
+### 2026-12-18 — branch subsystems-in-physical-model: subsystems are in the physical model
+
+**Behavior** A subsystem placed in a system is one rigid solid in that
+system's physical model, from the `assembly.step` of its imported revision.
+Before, it was left out.
+
+- `physical_assembly.list_device_nodes(source)` also returns every node of
+  each placed subsystem, named `<subsystem_refdes>.<node_id in that system>`
+  (`AMP.MIC1.J1`, `AMP.N1`).
+- `physical_assembly.list_segments(source)` also returns the segments routed
+  inside each placed subsystem, named `<subsystem_refdes>.<segment_id>`. Those
+  have a `subsystem` key with that refdes.
+- `physical_assembly.sync_device_nodes()` writes both to the system's
+  `available_network.json`.
+- The `physical_model_drawing` macro draws subsystems. Add the refdes to
+  `hidden_instances` to leave one out.
+- A subsystem's row in the instances file has `3d_translate`.
+
+The stock harness script needs no edit. A script that must route without a
+subsystem skips it in both loops:
+
+```python
+if device_node["node_id"].startswith("AMP."):
+    continue
+```
+
+A script that splits a node id at its first or last `.` must read the node's
+`mate` (`{"device": "AMP", "mate": "MIC1.J1"}`) instead. A node where several
+device nodes meet also has `mates`.
+
+**Behavior** `physical_assembly.discover(revision)` takes the system's
+revision folder. Change `discover(os.path.join(revision, "instance_data",
+"device"))` to `discover(revision)`. `discover()` is the same call as before.
+The list also has subsystems. Each item has `kind`, `"device"` or `"system"`:
+check it in a script that wants devices only.
+
 ### 2026-12-17 — branch 1692-notes-should-wrap-in-the-table: table text wraps
 
 **Behavior** `svg_utils.table` wraps cell text at spaces when it is wider than

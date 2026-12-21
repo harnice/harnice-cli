@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.15.5/src/harnice/schema/api/rev_history.json",
-  "version": "0.15.5",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.15.6/src/harnice/schema/api/rev_history.json",
+  "version": "0.15.6",
   "title": "Harnice build API: rev_history",
   "description": "Public functions of harnice.lists.rev_history. A build.py calls them as rev_history.<function>(...). Each `parameters` value is a JSON Schema (draft 2020-12) object for the call's arguments.",
   "module": "rev_history",
@@ -83,7 +83,7 @@
         "properties": {
           "content_dict": {
             "type": "object",
-            "description": "The content to overwrite the revision history entry with. - This should be a dictionary with the keys and values to overwrite. - The keys should be the column names, and the values should be the new values. - Some keys are protected and cannot be overwritten: - `\"project_type\"` - `\"mfg\"` - `\"pn\"` - `\"rev\"` - `\"releaseticket\"` - `\"library_repo\"` - `\"library_subpath\"` - `\"datestarted\"` - `\"last_build\"` The function will update the revision history file as referenced by the current project file structure."
+            "description": "The content to overwrite the revision history entry with. - This should be a dictionary with the keys and values to overwrite. - The keys should be the column names, and the values should be the new values. - Some keys are protected and cannot be overwritten: - `\"project_type\"` - `\"mfg\"` - `\"pn\"` - `\"rev\"` - `\"releaseticket\"` - `\"release_ticket_url\"` - `\"library_repo\"` - `\"library_subpath\"` - `\"datestarted\"` - `\"last_build\"` The function will update the revision history file as referenced by the current project file structure."
           }
         },
         "required": [

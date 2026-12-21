@@ -27,6 +27,7 @@ Each change remembers enough to put the work back, and enough to put it forward 
 | Text | The text and the cursor, in the file you were editing |
 | A PDF drawing | That page of the drawing |
 | A mate on the physical model | The mates as they were |
+| A system's physical model, in Place or Route mode | The poses, mates, and fixed devices, and the nodes and segments, as they were. The page opens the mode you made the change in |
 | The available network in the 3D layout | The nodes and segments as they were. One drag is one change |
 | Which page of the project you were on | That page, including an instance and the document open inside it |
 

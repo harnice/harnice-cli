@@ -24,7 +24,8 @@ COLUMNS = [
     "desc",  # a brief description of this project
     "rev",  # the revision of the part
     "status",  # "released", "obsolete", etc. Harnice will not build a revision if the status has text in this field as a form of protection.
-    "releaseticket",  # many companies do this, but it's not required.
+    "releaseticket",  # the text of the release ticket, such as its number. many companies do this, but it's not required.
+    "release_ticket_url",  # web address of the release ticket. The release ticket text on the drawing PDF links to it. blank ok
     "library_repo",  # auto-filled on build if the current working directory is discovered to be a library repository.
     "library_subpath",  # auto-filled on build if in a library repository; directories between the library root and the part number (used as lib_subpath when pulling)
     "source_part_number",  # harness only: system PN this harness was imported from
@@ -103,6 +104,7 @@ Overwrite a revision history entry.
     - `"pn"`
     - `"rev"`
     - `"releaseticket"`
+    - `"release_ticket_url"`
     - `"library_repo"`
     - `"library_subpath"`
     - `"datestarted"`
@@ -128,6 +130,7 @@ The function will update the revision history file as referenced by the current 
         "pn",
         "rev",
         "releaseticket",
+        "release_ticket_url",
         "library_repo",
         "library_subpath",
         "datestarted",

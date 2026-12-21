@@ -1620,10 +1620,20 @@ def _coalesce_coincident_device_nodes(nodes, near):
             continue
 
         ids = []
+        # A subsystem's node id has dots in it, so each id keeps the mate it
+        # came from instead of being split again.
+        mates = {}
         for node in group:
             for device_node_id in _mated_device_node_ids(node):
                 if device_node_id not in ids:
                     ids.append(device_node_id)
+                    device, mate = device_node_id.rsplit(".", 1)
+                    mates[device_node_id] = {"device": device, "mate": mate}
+            for mate in [node.get("mate")] + (node.get("mates") or []):
+                if isinstance(mate, dict) and mate.get("device") and mate.get("mate"):
+                    mates[f"{mate['device']}.{mate['mate']}"] = {
+                        "device": mate["device"], "mate": mate["mate"]
+                    }
         ordered = sorted(ids, key=_node_id_key)
         lead_id = ordered[0]
         lead = group[0]
@@ -1639,22 +1649,18 @@ def _coalesce_coincident_device_nodes(nodes, near):
                 node_id = node["node_id"]
                 break
 
-        device, mate = lead_id.rsplit(".", 1)
         combined = {
             "node_id": node_id,
             "location": list(lead["location"]),
             "alpha": lead.get("alpha"),
             "beta": lead.get("beta"),
             "gamma": lead.get("gamma"),
-            "mate": {"device": device, "mate": mate},
+            "mate": mates[lead_id],
         }
         if lead.get("source_of_truth"):
             combined["source_of_truth"] = lead["source_of_truth"]
         if len(ordered) > 1:
-            combined["mates"] = [
-                {"device": item.rsplit(".", 1)[0], "mate": item.rsplit(".", 1)[1]}
-                for item in ordered
-            ]
+            combined["mates"] = [dict(mates[item]) for item in ordered]
         kept.append(combined)
     return kept
 

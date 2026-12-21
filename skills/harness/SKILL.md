@@ -373,7 +373,8 @@ The stock import reads `source_part_number`, `source_revision`,
 `overwrite` may set `desc`, those `source_*` fields, `datemodified`,
 `datereleased`, `checkedby`, `revisionupdates`, and
 `affectedinstances`. These keys raise if a script writes them:
-`project_type`, `mfg`, `pn`, `rev`, `releaseticket`, `library_repo`,
+`project_type`, `mfg`, `pn`, `rev`, `releaseticket`,
+`release_ticket_url`, `library_repo`,
 `library_subpath`, `datestarted`, `last_build`. An unknown key raises.
 The row updated is `state.rev`. The arguments of `info` and `read`
 are on that same page.

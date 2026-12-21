@@ -10,6 +10,13 @@ the next sync solves the fasten and the moving device takes that pose.
 Poses and fasten mates live in ``physical.json``, which is the file the
 console edits.
 
+A placed subsystem is one rigid solid too: the ``assembly.step`` of the
+revision imported under ``instance_data/system/{refdes}/lib``. Its nodes are
+every node of that system, named as that system names them (``MIC1.J1``, or
+``N1`` for a node drawn in Route mode), and its routed segments come with it.
+It is posed, fastened, and grounded the way a device is. Its insides are
+arranged only in its own project.
+
 A pose is inches and ZYX Euler degrees, the same frame as a device node
 connector and a harness 3D node: ``R = Rx(alpha) · Ry(beta) · Rz(gamma)``.
 
@@ -156,8 +163,32 @@ def normalize_assembly(data):
     return {"placements": placements, "mates": mates, "fixed": _fixed_names(data.get("fixed"))}
 
 
-def discover(root=None):
-    """Devices under ``instance_data/device``. A body is that folder's ``body.step``."""
+def _snap_to_nodes(segments, nodes):
+    """Put each segment end exactly on the node it already touches.
+
+    Both are rounded to 0.001, not always the same way, and a harness build
+    only joins a segment to a node at the same point.
+    """
+    for segment in segments:
+        for key in ("location_at_end_a", "location_at_end_b"):
+            for node in nodes:
+                if all(
+                    abs(a - b) <= 0.002 for a, b in zip(node["location"], segment[key])
+                ):
+                    segment[key] = list(node["location"])
+                    break
+
+
+def discover(revision=None):
+    """Devices and subsystems under ``instance_data`` of one system revision.
+
+    ``revision`` is the revision folder, or the open system when omitted. A
+    device's body is ``instance_data/device/{refdes}/body.step``. A
+    subsystem's is the ``assembly.step`` in its imported library revision.
+    ``kind`` is ``"device"`` or ``"system"``. ``segments`` are a subsystem's
+    routed segments, in its own frame. ``bodies`` are the device bodies that
+    make up the solid, each with the poses that place it, outermost first.
+    """
     from harnice import fileio
     from harnice.utils import physical_body
 
@@ -170,37 +201,181 @@ def discover(root=None):
             return None
         return path
 
-    if root is None:
-        root = os.path.join(fileio.dirpath("instance_data"), "device")
-    if not os.path.isdir(root):
-        return []
+    def _imported_revision(folder, refdes):
+        """``lib/revN`` of an imported subsystem, or ``""``.
+
+        More than one can be left there. The BOM says which one is used.
+        """
+        found = fileio.list_revision_folders(
+            os.path.join(folder, fileio.LIBRARY_USED_DIR)
+        )
+        if not found:
+            return ""
+        bom = os.path.join(instance_data, "..", "lists", "bom.tsv")
+        if os.path.isfile(bom):
+            for row in fileio.read_tsv(bom):
+                rev = (row.get("rev") or "").strip()
+                if rev.lower().startswith("rev"):
+                    rev = rev[3:]
+                if row.get("device_refdes") == refdes and rev in found:
+                    return found[rev]
+        return found[max(found, key=lambda rev: (rev.isdigit(), int(rev) if rev.isdigit() else 0, rev))]
+
+    def _subsystem(refdes, folder):
+        source = _imported_revision(folder, refdes)
+        step_path = os.path.join(source, "assembly.step") if source else ""
+        item = {
+            "refdes": refdes,
+            "kind": "system",
+            "has_body": os.path.isfile(step_path),
+            "step_path": "",
+            "nodes": [],
+            "nodes_error": "",
+            "segments": [],
+            "bodies": [],
+        }
+        if not item["has_body"]:
+            return item
+        item["step_path"] = step_path
+        try:
+            inside = discover(source)
+            placements = locked_placements(
+                inside, load_assembly(os.path.join(source, "physical.json"))
+            )
+            network = _read_network(source)
+        except (OSError, ValueError) as exc:
+            item["nodes_error"] = str(exc)
+            return item
+        for part in inside:
+            if not part["has_body"] or part["refdes"] not in placements:
+                continue
+            for body in part["bodies"]:
+                item["bodies"].append({
+                    "step_path": body["step_path"],
+                    "poses": [placements[part["refdes"]]] + body["poses"],
+                })
+        for node in _placed_nodes(inside, placements) + _own_nodes(network):
+            if not node.get("node_id") or not node.get("location"):
+                continue
+            item["nodes"].append({
+                "id": node["node_id"],
+                "location": [float(value) for value in node["location"]],
+                "alpha": float(node.get("alpha") or 0),
+                "beta": float(node.get("beta") or 0),
+                "gamma": float(node.get("gamma") or 0),
+            })
+        for segment in _own_segments(network) + subsystem_segments(inside, placements):
+            if (
+                segment.get("segment_id")
+                and segment.get("location_at_end_a")
+                and segment.get("location_at_end_b")
+            ):
+                item["segments"].append(dict(segment))
+        _snap_to_nodes(item["segments"], item["nodes"])
+        return item
+
+    if revision is None:
+        instance_data = fileio.dirpath("instance_data")
+    else:
+        instance_data = os.path.join(revision, "instance_data")
     found = []
-    for name in sorted(os.listdir(root)):
-        if not _safe_refdes(name):
+    for kind in ("device", "system"):
+        root = os.path.join(instance_data, kind)
+        if not os.path.isdir(root):
             continue
-        folder = _contained_dir(root, name)
-        if folder is None:
-            continue
-        step_path = os.path.join(folder, "body.step")
-        has_body = os.path.isfile(step_path)
-        nodes = []
-        nodes_error = ""
-        if has_body:
-            try:
-                body = physical_body.load_body(os.path.join(folder, "attributes.json"))
-            except ValueError as exc:
-                nodes_error = str(exc)
-            else:
-                if body is not None:
-                    nodes = body["nodes"]
-        found.append({
-            "refdes": name,
-            "has_body": has_body,
-            "step_path": step_path if has_body else "",
-            "nodes": nodes,
-            "nodes_error": nodes_error,
-        })
+        for name in sorted(os.listdir(root)):
+            if not _safe_refdes(name):
+                continue
+            if any(item["refdes"] == name for item in found):
+                continue
+            folder = _contained_dir(root, name)
+            if folder is None:
+                continue
+            if kind == "system":
+                found.append(_subsystem(name, folder))
+                continue
+            step_path = os.path.join(folder, "body.step")
+            has_body = os.path.isfile(step_path)
+            nodes = []
+            nodes_error = ""
+            if has_body:
+                try:
+                    body = physical_body.load_body(os.path.join(folder, "attributes.json"))
+                except ValueError as exc:
+                    nodes_error = str(exc)
+                else:
+                    if body is not None:
+                        nodes = body["nodes"]
+            found.append({
+                "refdes": name,
+                "kind": "device",
+                "has_body": has_body,
+                "step_path": step_path if has_body else "",
+                "nodes": nodes,
+                "nodes_error": nodes_error,
+                "segments": [],
+                "bodies": [{"step_path": step_path, "poses": []}] if has_body else [],
+            })
     return found
+
+
+def _read_network(revision):
+    """``available_network.json`` of a system revision. Missing file is empty."""
+    path = os.path.join(revision, "available_network.json")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    return data if isinstance(data, dict) else {}
+
+
+def _own_nodes(network):
+    """Nodes drawn by hand in this system, not the ones that follow a device node."""
+    from harnice.utils.bundle_network_utils import _has_mates
+
+    return [
+        node for node in network.get("nodes") or []
+        if isinstance(node, dict) and not _has_mates(node)
+    ]
+
+
+def _own_segments(network):
+    """Segments routed in this system, not the ones that came with a subsystem."""
+    return [
+        segment for segment in network.get("segments") or []
+        if isinstance(segment, dict) and not segment.get("subsystem")
+    ]
+
+
+def subsystem_segments(discovered, placements):
+    """Segments of each placed subsystem, in this system's frame.
+
+    Each is named ``{refdes}.{segment_id}`` and carries ``subsystem``, the
+    refdes it came with, so the next sync replaces it.
+    """
+    placed = []
+    for device in discovered:
+        pose = placements.get(device["refdes"])
+        if not device.get("has_body") or not pose:
+            continue
+        for segment in device.get("segments") or []:
+            moved = dict(segment)
+            moved["segment_id"] = f"{device['refdes']}.{segment['segment_id']}"
+            moved["subsystem"] = device["refdes"]
+            for key in ("location_at_end_a", "location_at_end_b"):
+                _rotation, origin = frame_of(
+                    pose, {"location": segment[key], "alpha": 0, "beta": 0, "gamma": 0}
+                )
+                moved[key] = [round(float(value), 3) for value in origin]
+            # Control points are offsets from end A, so they turn but do not shift.
+            rotation = _zyx_rotation_matrix(pose["alpha"], pose["beta"], pose["gamma"])
+            moved["spline_control_points"] = [
+                [round(float(value), 3) for value in _rotate3(rotation, tuple(point))]
+                for point in segment.get("spline_control_points") or []
+            ]
+            placed.append(moved)
+    _snap_to_nodes(placed, device_nodes(discovered, placements))
+    return placed
 
 
 def _node_index(discovered):
@@ -549,15 +724,9 @@ def system_available_network_path():
     return fileio.path("available network")
 
 
-def device_nodes(discovered, placements):
-    """Available-network nodes for device nodes at their solved locations.
-
-    Device nodes that share a point become one node, ``{nodea+nodeb}``. A fasten
-    record is not read here: only the world location of each device node is.
-    """
-    from harnice.utils.bundle_network_utils import _coalesce_coincident_device_nodes
-
-    raw = []
+def _placed_nodes(discovered, placements):
+    """One network node per device or subsystem node, at its solved location."""
+    placed = []
     for device in discovered:
         if not device.get("has_body") or device.get("nodes_error"):
             continue
@@ -569,7 +738,7 @@ def device_nodes(discovered, placements):
                 continue
             rotation, origin = frame_of(pose, node)
             alpha, beta, gamma = _euler_zyx_from_matrix(rotation)
-            raw.append({
+            placed.append({
                 "node_id": f"{device['refdes']}.{node['id']}",
                 "location": [round(float(origin[index]), 3) for index in range(3)],
                 "alpha": round(float(alpha), 3),
@@ -577,13 +746,21 @@ def device_nodes(discovered, placements):
                 "gamma": round(float(gamma), 3),
                 "mate": {"device": device["refdes"], "mate": node["id"]},
             })
+    return placed
+
+
+def device_nodes(discovered, placements):
+    """Available-network nodes for device and subsystem nodes at their solved locations.
+
+    Nodes that share a point become one node, ``{nodea+nodeb}``. A fasten
+    record is not read here: only the world location of each node is.
+    """
+    from harnice.utils.bundle_network_utils import _coalesce_coincident_device_nodes
 
     def near(a, b):
         return all(abs(x - y) <= 0.001 for x, y in zip(a, b))
 
-    return _coalesce_coincident_device_nodes(raw, near)
-
-
+    return _coalesce_coincident_device_nodes(_placed_nodes(discovered, placements), near)
 
 
 def _source_folder(source):
@@ -591,6 +768,7 @@ def _source_folder(source):
     if isinstance(source, dict):
         return source_system_revision_folder(source)
     return source or None
+
 
 def list_device_nodes(source):
     """
@@ -604,9 +782,13 @@ def list_device_nodes(source):
     and orientation, and carries a ``mate`` tag.
     Device nodes that share a point become one node, ``{a+b}``.
 
+    Every node of a placed subsystem is included the same way, named
+    ``<subsystem_refdes>.<node_id in that system>``, such as ``AMP.MIC1.J1``
+    for a device node or ``AMP.N1`` for a node drawn in Route mode.
+
     **Returns:**
     - ``list``: Node dicts. Empty when there is no source system or it has
-      no placed device with a body.
+      no placed device or subsystem with a body.
     """
     from harnice.lists.available_network import (
         SOURCE_PART,
@@ -617,7 +799,7 @@ def list_device_nodes(source):
     if not revision:
         return []
     revision = os.path.abspath(revision)
-    discovered = discover(os.path.join(revision, "instance_data", "device"))
+    discovered = discover(revision)
     model = load_assembly(os.path.join(revision, "physical.json"))
     placements = locked_placements(discovered, model)
     return tag_source_of_truth(
@@ -636,6 +818,10 @@ def list_segments(source):
     ``available_network.json``), in the same frame as
     ``list_device_nodes``.
 
+    Segments routed inside a placed subsystem are included, moved to where
+    that subsystem is placed and named ``<subsystem_refdes>.<segment_id>``.
+    Those also carry ``subsystem``, the refdes they came with.
+
     **Returns:**
     - ``list``: Segment dicts, as stored. Empty when there is no source
       system or it has no routed segments.
@@ -643,22 +829,21 @@ def list_segments(source):
     revision = _source_folder(source)
     if not revision:
         return []
-    path = os.path.join(os.path.abspath(revision), "available_network.json")
-    if not os.path.isfile(path):
-        return []
-    with open(path, "r", encoding="utf-8") as handle:
-        data = json.load(handle)
-    if not isinstance(data, dict):
-        return []
+    revision = os.path.abspath(revision)
+    own = _own_segments(_read_network(revision))
+    discovered = discover(revision)
+    placements = locked_placements(
+        discovered, load_assembly(os.path.join(revision, "physical.json"))
+    )
     from harnice.lists.available_network import (
         SOURCE_PART,
         tag_source_of_truth,
     )
 
     return tag_source_of_truth(
-        [seg for seg in data.get("segments") or [] if isinstance(seg, dict)],
-        SOURCE_PART,
+        own + subsystem_segments(discovered, placements), SOURCE_PART
     )
+
 
 def source_system_revision_folder(rev_history_row=None):
     """
@@ -714,12 +899,12 @@ def source_system_revision_folder(rev_history_row=None):
 
 
 def sync_device_nodes():
-    """Write device nodes into the open system's available network.
+    """Write device nodes, and each subsystem's nodes and segments, into the open system's available network.
 
-    A system build calls this. Nodes placed by hand, and every segment, stay.
+    A system build calls this. Nodes placed by hand, and segments routed in
+    this system, stay.
     """
     from harnice import fileio
-    from harnice.utils.bundle_network_utils import _has_mates
 
     path = system_available_network_path()
     discovered = discover()
@@ -727,21 +912,18 @@ def sync_device_nodes():
         discovered, load_assembly(fileio.path("physical assembly"))
     )
     generated = device_nodes(discovered, placements)
+    segments = subsystem_segments(discovered, placements)
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8") as handle:
             network = json.load(handle)
         if not isinstance(network, dict):
             network = {}
-    elif not generated:
+    elif not generated and not segments:
         return
     else:
         network = {}
-    kept = [
-        node for node in (network.get("nodes") or [])
-        if isinstance(node, dict) and not _has_mates(node)
-    ]
-    network["nodes"] = kept + generated
-    network.setdefault("segments", [])
+    network["nodes"] = _own_nodes(network) + generated
+    network["segments"] = _own_segments(network) + segments
     folder = os.path.dirname(path)
     if folder:
         os.makedirs(folder, exist_ok=True)
@@ -798,8 +980,10 @@ def _public(discovered, model, step_path, step_error=""):
         part = library.get(device["refdes"]) or {}
         item = {
             "refdes": device["refdes"],
+            "kind": device["kind"],
             "has_body": device["has_body"],
             "nodes": device["nodes"],
+            "segments": device["segments"],
             "nodes_error": device["nodes_error"],
             "fixed": device["refdes"] in fixed,
             "mpn": part.get("mpn") or "",
@@ -933,10 +1117,15 @@ def _step_is_stale(step_path, discovered, body_ids):
         if not device["has_body"]:
             continue
         try:
-            newer = os.path.getmtime(device["step_path"]) > step_mtime
+            stat = os.stat(device["step_path"])
         except OSError:
             return True
-        if newer:
+        changed_at = stat.st_mtime
+        if device["kind"] == "system":
+            # An import keeps the date of the source file, so a switch to an
+            # older revision only shows in the time this copy was made.
+            changed_at = max(changed_at, stat.st_ctime)
+        if changed_at > step_mtime:
             return True
     return False
 
@@ -945,7 +1134,7 @@ def sync_assembly():
     """Rewrite ``assembly.step`` when the instance-data bodies no longer match.
 
     A device is a solid only while ``instance_data/device/{refdes}/body.step``
-    exists. A fasten that names a missing device or node stays in
+    exists, and a subsystem only while its imported ``assembly.step`` does. A fasten that names a missing device or node stays in
     ``physical.json``, with the pose of each device it names. The STEP file
     is rewritten when that set, or a body file, no longer matches the file on
     disk, so a deleted instance cannot leave its model behind.
@@ -967,7 +1156,7 @@ def sync_assembly():
 
 
 def device_poses():
-    """Pose of each device that has a body, as ``assembly.step`` places it.
+    """Pose of each device and subsystem that has a body, as ``assembly.step`` places it.
 
     New bodies get their open spot and fasten mates are solved, the same as
     ``sync_assembly``. Nothing is saved. Returns ``{refdes: pose}``.
@@ -1016,6 +1205,101 @@ def save_model(data):
     return _public(discovered, model, step_path, step_error)
 
 
+def _body_bounds_inches(step_path):
+    """Local bounds and face rectangles of one body, in inches.
+
+    Returns ``(bounds, faces)``. ``bounds`` is ``{"min", "max"}``.
+    ``faces`` maps a face name to the frame a picture covers. Both are
+    None when the solid cannot be measured.
+    """
+    from harnice.utils import physical_body, step_utils
+
+    shape = step_utils.read_step_shape(step_path)
+    if shape is None:
+        return None, None
+    try:
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+    except ImportError:
+        return None, None
+    box = Bnd_Box()
+    try:
+        BRepBndLib.Add_s(shape, box)
+    except Exception:
+        return None, None
+    if box.IsVoid():
+        return None, None
+    try:
+        xmin, ymin, zmin, xmax, ymax, zmax = box.Get()
+    except Exception:
+        return None, None
+    scale = 1.0 / INCH_TO_MM
+    bounds = (
+        xmin * scale, ymin * scale, zmin * scale,
+        xmax * scale, ymax * scale, zmax * scale,
+    )
+    points = [
+        (point[0] * scale, point[1] * scale, point[2] * scale)
+        for point in step_utils.shape_vertices(shape)
+    ]
+    faces = {}
+    for face in physical_body.FACE_NAMES:
+        frame = physical_body.face_frame(bounds, points, face)
+        if frame is not None:
+            faces[face] = frame
+    return {
+        "min": [bounds[0], bounds[1], bounds[2]],
+        "max": [bounds[3], bounds[4], bounds[5]],
+    }, faces
+
+
+def subsystem_pictures(device):
+    """Pictures on the device bodies inside one subsystem, in the subsystem's frame.
+
+    Returns ``{"images", "decals", "faces"}`` in the same shapes as a device in
+    ``context_markers``. Each name starts with the position of its body in
+    ``device["bodies"]``, such as ``2/front``. ``picture_path`` reads that name.
+    """
+
+    def placed(frame, poses):
+        pos, normal, up = (tuple(frame[key]) for key in ("pos", "normal", "up"))
+        for pose in reversed(poses):
+            rotation = _zyx_rotation_matrix(pose["alpha"], pose["beta"], pose["gamma"])
+            turned = _rotate3(rotation, pos)
+            pos = (pose["x"] + turned[0], pose["y"] + turned[1], pose["z"] + turned[2])
+            normal = _rotate3(rotation, normal)
+            up = _rotate3(rotation, up)
+        return {**frame, "pos": list(pos), "normal": list(normal), "up": list(up)}
+
+    faces = {}
+    decals = []
+    for number, body in enumerate(device["bodies"]):
+        images = _face_images(body["step_path"])
+        if images:
+            _, frames = _body_bounds_inches(body["step_path"])
+            for face in images:
+                if frames and face in frames:
+                    faces[f"{number}/{face}"] = placed(frames[face], body["poses"])
+        for decal in _decals(body["step_path"]):
+            decals.append({**placed(decal, body["poses"]), "id": f"{number}/{decal['id']}"})
+    return {"images": list(faces), "decals": decals, "faces": faces}
+
+
+def picture_path(device, name):
+    """Absolute face or decal image for one discovered device or subsystem, or ''."""
+    from harnice.utils import physical_body
+
+    step_path = device["step_path"]
+    if device["kind"] == "system":
+        number, _, name = name.partition("/")
+        if not number.isdecimal() or int(number) >= len(device["bodies"]):
+            return ""
+        step_path = device["bodies"][int(number)]["step_path"]
+    if name in physical_body.FACE_NAMES:
+        return physical_body.face_image_path(step_path, name) or ""
+    return physical_body.decal_image_path(step_path, name) or ""
+
+
 def context_markers(revision):
     """Face images and device nodes of one system's physical model.
 
@@ -1029,55 +1313,8 @@ def context_markers(revision):
     then None.
     """
 
-    def _body_bounds_inches(step_path):
-        """Local bounds and face rectangles of one body, in inches.
-
-        Returns ``(bounds, faces)``. ``bounds`` is ``{"min", "max"}``.
-        ``faces`` maps a face name to the frame a picture covers. Both are
-        None when the solid cannot be measured.
-        """
-        from harnice.utils import physical_body, step_utils
-
-        shape = step_utils.read_step_shape(step_path)
-        if shape is None:
-            return None, None
-        try:
-            from OCP.Bnd import Bnd_Box
-            from OCP.BRepBndLib import BRepBndLib
-        except ImportError:
-            return None, None
-        box = Bnd_Box()
-        try:
-            BRepBndLib.Add_s(shape, box)
-        except Exception:
-            return None, None
-        if box.IsVoid():
-            return None, None
-        try:
-            xmin, ymin, zmin, xmax, ymax, zmax = box.Get()
-        except Exception:
-            return None, None
-        scale = 1.0 / INCH_TO_MM
-        bounds = (
-            xmin * scale, ymin * scale, zmin * scale,
-            xmax * scale, ymax * scale, zmax * scale,
-        )
-        points = [
-            (point[0] * scale, point[1] * scale, point[2] * scale)
-            for point in step_utils.shape_vertices(shape)
-        ]
-        faces = {}
-        for face in physical_body.FACE_NAMES:
-            frame = physical_body.face_frame(bounds, points, face)
-            if frame is not None:
-                faces[face] = frame
-        return {
-            "min": [bounds[0], bounds[1], bounds[2]],
-            "max": [bounds[3], bounds[4], bounds[5]],
-        }, faces
-
     revision = os.path.abspath(revision)
-    discovered = discover(os.path.join(revision, "instance_data", "device"))
+    discovered = discover(revision)
     model = load_assembly(os.path.join(revision, "physical.json"))
     model = dict(model)
     model["placements"] = locked_placements(discovered, model)
@@ -1102,7 +1339,7 @@ def context_markers(revision):
                 "gamma": float(node.get("gamma") or 0),
             })
         bounds, faces = _body_bounds_inches(device["step_path"])
-        devices.append({
+        item = {
             "refdes": refdes,
             "placement": placement,
             "images": _face_images(device["step_path"]),
@@ -1110,31 +1347,29 @@ def context_markers(revision):
             "bounds": bounds,
             "faces": faces,
             "nodes": nodes,
-        })
+        }
+        if device["kind"] == "system":
+            item.update(subsystem_pictures(device))
+        devices.append(item)
     return {"devices": devices}
 
 
 def context_face_path(revision, refdes, face):
     """Absolute face or decal image for one device in a system revision, or ''."""
-    from harnice.utils import physical_body
-
     if not _safe_refdes(refdes):
         return ""
     revision = os.path.abspath(revision)
-    root = os.path.join(revision, "instance_data", "device")
-    for device in discover(root):
+    for device in discover(revision):
         if device["refdes"] == refdes and device["has_body"]:
-            if face in physical_body.FACE_NAMES:
-                return physical_body.face_image_path(device["step_path"], face) or ""
-            return physical_body.decal_image_path(device["step_path"], face) or ""
+            return picture_path(device, face)
     return ""
 
 
-def body_step(refdes):
-    """Absolute ``body.step`` for one placed device, or None."""
+def placed_device(refdes):
+    """One device or subsystem with a body, as ``discover`` returns it, or None."""
     if not _safe_refdes(refdes):
         raise ValueError("invalid device")
     for device in discover():
         if device["refdes"] == refdes and device["has_body"]:
-            return device["step_path"]
+            return device
     return None

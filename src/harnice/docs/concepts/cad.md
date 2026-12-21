@@ -262,6 +262,20 @@ A fasten whose device or node is gone stays in `physical.json`. The list flags i
 
 A new body is placed 24 inches further along +X than the bodies already there.
 
+### Subsystems
+
+A subsystem placed on the block diagram is one rigid solid. Its body is the `assembly.step` of the revision imported under `instance_data/system/{refdes}/lib/`. Pose it, fasten it, and fix it the way you do a device. To rearrange what is inside, edit that system's own project, then build this one to import it. A subsystem with no `assembly.step` is listed and left out of the assembly, along with its nodes and segments. Build that system first.
+
+Every node in the subsystem comes with it, named by the path to it:
+
+- `AMP.MIC1.J1` — node `J1` of device `MIC1` inside subsystem `AMP`. This is also the name the subsystem's interface gives that connector, so a harness that plugs into it finds the node.
+- `AMP.N1` — a node drawn in Route mode inside `AMP`.
+- `RACK.AMP.MIC1.J1` — a subsystem inside a subsystem.
+
+Its routed segments come with it as `AMP.S1`. In Route mode they follow the subsystem and cannot be edited here. The system build writes them to `available_network.json` with `"subsystem": "AMP"`, and replaces them on the next build. You can route your own segments to any of these nodes.
+
+Pictures and decals on the devices inside a subsystem show on it too: on the 3D page, in a harness's physical model context, and on the physical drawing.
+
 ### Place
 
 Click a device or a node to add it to the selection. Shift-click removes it. Drag a device's triad to move it, or type the pose. **Fix** grounds the selected devices: the pose stays put, and dragging the triad does nothing. **Fix** again releases them.

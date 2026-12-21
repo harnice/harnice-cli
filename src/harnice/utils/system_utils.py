@@ -2656,10 +2656,10 @@ def _import_bom_devices(update_instances_file=True):
 
 def _write_device_3d_positions_to_instances_file():
     """
-    Write each device's 3D position into the instances file.
+    Write each device's and subsystem's 3D position into the instances file.
 
     Writes ``3d_translate`` ``{x, y, z, alpha, beta, gamma}`` on every
-    ``device`` instance that has a body. The pose is in the system frame:
+    ``device`` and ``system`` instance that has a body. The pose is in the system frame:
     inches and ZYX Euler degrees, the same pose ``assembly.step`` uses, with
     fasten mates solved. A device with no ``body.step`` is left blank.
 
@@ -2671,7 +2671,7 @@ def _write_device_3d_positions_to_instances_file():
     poses = physical_assembly.device_poses()
     with instances._one_write():
         for instance in instances.read():
-            if instance.get("item_type") != "device":
+            if instance.get("item_type") not in ("device", "system"):
                 continue
             pose = poses.get(instance.get("instance_name"))
             if pose:
@@ -4267,7 +4267,8 @@ def refresh_block_diagram_placed_symbols(svg_text):
     ``instance_data/{type}/{refdes}/`` so library/instance edits are picked up on build.
 
     Preserves each placed root's transform, id, pull metadata, and ``<configuration>``.
-    Subsystem symbols are demoted to graphics (nested components are not instances).
+    Subsystem symbols are demoted to graphics (nested components are not instances)
+    and show the trace overlay picked in the subsystem's properties.
     Missing symbol files are skipped with a warning.
 
     Leaves the file text unchanged when a placed symbol already matches the
@@ -4427,6 +4428,7 @@ def refresh_block_diagram_placed_symbols(svg_text):
                 "mpn",
                 "rev",
                 "artifact_id",
+                "trace_overlay",
                 "mfg",
                 "MFG",
                 "disconnect",
@@ -4570,6 +4572,16 @@ def refresh_block_diagram_placed_symbols(svg_text):
 
         if kind == "subsystem":
             demote_subsystem_symbol_contents_to_primitives(scratch_root)
+            from harnice.utils import system_symbol_utils
+
+            overlay = el.get(system_symbol_utils.TRACE_OVERLAY_CHOICE_ATTRIBUTE)
+            # An adopted overlay is set where the diagram is shown: in Analyze, and
+            # on each sheet. The file itself shows none.
+            shown = system_symbol_utils.show_trace_overlays(scratch_contents, (), overlay)
+            if overlay and overlay != system_symbol_utils.NO_TRACE_OVERLAY and not shown:
+                cli.warn(
+                    f"{refdes}: its symbol has no trace overlay {overlay!r}; showing none"
+                )
         elif kind == "device":
             scratch_parent_map = block_diagram_utils._svg_build_parent_map(scratch_root)
             scratch_circles = block_diagram_utils._svg_device_connector_circles(

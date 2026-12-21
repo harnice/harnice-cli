@@ -1,6 +1,6 @@
 {
-  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.15.5/src/harnice/schema/data/rev_history.schema.json",
-  "version": "0.15.5",
+  "$id": "https://raw.githubusercontent.com/harnice/harnice-cli/v0.15.6/src/harnice/schema/data/rev_history.schema.json",
+  "version": "0.15.6",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Harnice rev history",
   "x-harnice-format": "tsv",
@@ -34,7 +34,11 @@
     },
     "releaseticket": {
       "type": "string",
-      "description": "many companies do this, but it's not required."
+      "description": "the text of the release ticket, such as its number. many companies do this, but it's not required."
+    },
+    "release_ticket_url": {
+      "type": "string",
+      "description": "web address of the release ticket. The release ticket text on the drawing PDF links to it. blank ok"
     },
     "library_repo": {
       "type": "string",

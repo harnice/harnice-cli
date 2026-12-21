@@ -233,7 +233,9 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
 
     Each device is ``{"refdes", "shape", "photos"}``. ``shape`` is an
     OpenCascade solid in millimetres. Each photo is ``href``, ``normal``,
-    ``tl``, ``tr``, ``bl``, and ``width`` / ``height`` in millimetres.
+    ``tl``, ``tr``, ``bl``, and ``width`` / ``height`` in millimetres. When a
+    device is made of several bodies, ``body`` and ``shape`` are the number
+    and the posed solid of the one the photo is on.
     A device with a non-empty ``bom_line_number`` gets a BOM bubble beside its
     refdes.
     """
@@ -520,7 +522,7 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
 
         nodes = []
         for index, device in enumerate(prepared):
-            has_hole = None
+            hole_finders = {}
             nearest = None
             for photo in device["photos"]:
                 origin = flat(photo["tl"])
@@ -532,9 +534,13 @@ def render_svg(artifact_id, devices, scale=1, orientation="front", lineweight=1)
                     continue
                 open_face = False
                 if not photo.get("decal"):
-                    if has_hole is None:
-                        has_hole = _hole_finder(device["shape"]) or (lambda _photo: False)
-                    if has_hole(photo):
+                    # A subsystem's face is checked against the one body it is on.
+                    body = photo.get("body", 0)
+                    if body not in hole_finders:
+                        hole_finders[body] = _hole_finder(
+                            photo.get("shape", device["shape"])
+                        ) or (lambda _photo: False)
+                    if hole_finders[body](photo):
                         # An open face is drawn only by its picture, which
                         # should leave the opening clear.
                         if not photo.get("href"):
@@ -762,6 +768,7 @@ def render_system_drawing(
     def load_devices(hidden_instances=None):
         """Posed device solids and face photos from the open system's physical model."""
         _require_opencascade()
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
         from OCP.gp import gp_Pnt, gp_Vec
 
         from harnice import fileio
@@ -800,14 +807,6 @@ def render_system_drawing(
             if shape is None:
                 raise ValueError(f"could not read {refdes} body")
             pose = placements[refdes]
-            trsf = step_utils.pose_trsf(
-                pose["x"] * physical_assembly.INCH_TO_MM,
-                pose["y"] * physical_assembly.INCH_TO_MM,
-                pose["z"] * physical_assembly.INCH_TO_MM,
-                pose["alpha"],
-                pose["beta"],
-                pose["gamma"],
-            )
             world = step_utils.transform_shape(
                 shape,
                 pose["x"] * physical_assembly.INCH_TO_MM,
@@ -817,23 +816,71 @@ def render_system_drawing(
                 pose["beta"],
                 pose["gamma"],
             )
-            bounds = _bounds_mm(shape)
             photos = []
-            if bounds is not None:
-                records = physical_body.read_image_records(device["step_path"])
-                vertices = step_utils.shape_vertices(shape)
-                for face in physical_body.FACE_NAMES:
-                    record = records.get(face) or {}
-                    image = ""
-                    if record:
-                        image = physical_body.face_image_path(device["step_path"], face)
-                    corners = _face_corners(
-                        bounds, face, record.get("orientation") or 0.0, vertices
+            # A subsystem is painted from the device bodies inside it, so its
+            # faces cover what is behind them and keep their pictures.
+            for number, body in enumerate(device["bodies"]):
+                step_path = body["step_path"]
+                trsf = step_utils.pose_trsf(0, 0, 0)
+                for part_pose in [pose] + body["poses"]:
+                    trsf = trsf * step_utils.pose_trsf(
+                        part_pose["x"] * physical_assembly.INCH_TO_MM,
+                        part_pose["y"] * physical_assembly.INCH_TO_MM,
+                        part_pose["z"] * physical_assembly.INCH_TO_MM,
+                        part_pose["alpha"],
+                        part_pose["beta"],
+                        part_pose["gamma"],
                     )
-                    if corners is None:
-                        continue
-                    href = ""
-                    if image:
+                if body["poses"]:
+                    shape = step_utils.read_step_shape(step_path)
+                    if shape is None:
+                        raise ValueError(f"could not read a body of {refdes}: {step_path}")
+                    solid = BRepBuilderAPI_Transform(shape, trsf, True).Shape()
+                else:
+                    solid = world
+                bounds = _bounds_mm(shape)
+                if bounds is not None:
+                    records = physical_body.read_image_records(step_path)
+                    vertices = step_utils.shape_vertices(shape)
+                    for face in physical_body.FACE_NAMES:
+                        record = records.get(face) or {}
+                        image = ""
+                        if record:
+                            image = physical_body.face_image_path(step_path, face)
+                        corners = _face_corners(
+                            bounds, face, record.get("orientation") or 0.0, vertices
+                        )
+                        if corners is None:
+                            continue
+                        href = ""
+                        if image:
+                            absolute = os.path.realpath(image)
+                            try:
+                                rev = os.path.realpath(fileio.rev_directory())
+                                inside = os.path.commonpath([absolute, rev]) == rev
+                            except ValueError:
+                                inside = False
+                            if inside:
+                                href = os.path.relpath(absolute, rev).replace(os.sep, "/")
+                            else:
+                                href = absolute.replace(os.sep, "/")
+                        moved = gp_Vec(*corners["normal"])
+                        moved.Transform(trsf)
+                        photos.append({
+                            "href": href,
+                            "body": number,
+                            "shape": solid,
+                            "normal": (moved.X(), moved.Y(), moved.Z()),
+                            "tl": _apply_point(trsf, corners["tl"]),
+                            "tr": _apply_point(trsf, corners["tr"]),
+                            "bl": _apply_point(trsf, corners["bl"]),
+                            "width": corners["width"],
+                            "height": corners["height"],
+                        })
+                    for decal in physical_body.read_decals(step_path):
+                        image = physical_body.decal_image_path(step_path, decal["id"])
+                        if not image:
+                            continue
                         absolute = os.path.realpath(image)
                         try:
                             rev = os.path.realpath(fileio.rev_directory())
@@ -844,61 +891,36 @@ def render_system_drawing(
                             href = os.path.relpath(absolute, rev).replace(os.sep, "/")
                         else:
                             href = absolute.replace(os.sep, "/")
-                    moved = gp_Vec(*corners["normal"])
-                    moved.Transform(trsf)
-                    photos.append({
-                        "href": href,
-                        "normal": (moved.X(), moved.Y(), moved.Z()),
-                        "tl": _apply_point(trsf, corners["tl"]),
-                        "tr": _apply_point(trsf, corners["tr"]),
-                        "bl": _apply_point(trsf, corners["bl"]),
-                        "width": corners["width"],
-                        "height": corners["height"],
-                    })
-                for decal in physical_body.read_decals(device["step_path"]):
-                    image = physical_body.decal_image_path(device["step_path"], decal["id"])
-                    if not image:
-                        continue
-                    absolute = os.path.realpath(image)
-                    try:
-                        rev = os.path.realpath(fileio.rev_directory())
-                        inside = os.path.commonpath([absolute, rev]) == rev
-                    except ValueError:
-                        inside = False
-                    if inside:
-                        href = os.path.relpath(absolute, rev).replace(os.sep, "/")
-                    else:
-                        href = absolute.replace(os.sep, "/")
-                    normal = decal["normal"]
-                    up = decal["up"]
-                    x_axis = (
-                        up[1] * normal[2] - up[2] * normal[1],
-                        up[2] * normal[0] - up[0] * normal[2],
-                        up[0] * normal[1] - up[1] * normal[0],
-                    )
-                    width = decal["w"] * 25.4
-                    height = decal["h"] * 25.4
+                        normal = decal["normal"]
+                        up = decal["up"]
+                        x_axis = (
+                            up[1] * normal[2] - up[2] * normal[1],
+                            up[2] * normal[0] - up[0] * normal[2],
+                            up[0] * normal[1] - up[1] * normal[0],
+                        )
+                        width = decal["w"] * 25.4
+                        height = decal["h"] * 25.4
 
-                    def decal_corner(su, sv):
-                        return _apply_point(trsf, tuple(
-                            decal["pos"][i] * 25.4
-                            + su * (width / 2.0) * x_axis[i]
-                            + sv * (height / 2.0) * up[i]
-                            for i in range(3)
-                        ))
+                        def decal_corner(su, sv):
+                            return _apply_point(trsf, tuple(
+                                decal["pos"][i] * 25.4
+                                + su * (width / 2.0) * x_axis[i]
+                                + sv * (height / 2.0) * up[i]
+                                for i in range(3)
+                            ))
 
-                    moved = gp_Vec(*normal)
-                    moved.Transform(trsf)
-                    photos.append({
-                        "href": href,
-                        "decal": True,
-                        "normal": (moved.X(), moved.Y(), moved.Z()),
-                        "tl": decal_corner(-1.0, 1.0),
-                        "tr": decal_corner(1.0, 1.0),
-                        "bl": decal_corner(-1.0, -1.0),
-                        "width": width,
-                        "height": height,
-                    })
+                        moved = gp_Vec(*normal)
+                        moved.Transform(trsf)
+                        photos.append({
+                            "href": href,
+                            "decal": True,
+                            "normal": (moved.X(), moved.Y(), moved.Z()),
+                            "tl": decal_corner(-1.0, 1.0),
+                            "tr": decal_corner(1.0, 1.0),
+                            "bl": decal_corner(-1.0, -1.0),
+                            "width": width,
+                            "height": height,
+                        })
             devices.append({"refdes": refdes, "shape": world, "photos": photos})
         return devices
 

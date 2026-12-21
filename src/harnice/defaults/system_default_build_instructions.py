@@ -532,6 +532,10 @@ if generate_outputs:
     # Each build replaces that primitive's contents with a new copy of the
     # block diagram and leaves its position. Each show_* flag is one layer:
     # True draws it, False sets display="none".
+    # Every trace overlay drawn above goes into the symbol, and one shows:
+    # skinny-channels, or skinny-circuits when show_channel_traces is False, or
+    # none when show_circuit_traces is False too. A system that places this one
+    # sets its own under Trace overlay in the subsystem's properties.
     # Connector pins come from unique ICD connectors. The ICD is written after
     # build instructions, so a second build is required after ICD changes.
     # This macro also runs device signals-list / symbol-pin verification on the ICD.

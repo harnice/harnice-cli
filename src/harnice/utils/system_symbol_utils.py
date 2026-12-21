@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape as xml_escape
 
 from harnice import cli, fileio, state
-from harnice.utils import block_diagram_utils
+from harnice.utils import block_diagram_utils, trace_overlays
 
 MACRO_MPN = "subsystem_symbol"
 DEFAULT_SCALE = 0.1
@@ -28,6 +28,92 @@ DIAGRAM_SHOW_FLAGS = (
     "show_channel_traces",
     "show_circuit_traces",
 )
+
+# On each trace overlay group in a subsystem symbol: the overlay's name.
+TRACE_OVERLAY_ATTRIBUTE = "data-harnice-trace-overlay"
+# On each layer that is hidden while a trace overlay shows (wires, mating
+# connectors, harness labels).
+HIDE_UNDER_OVERLAY_ATTRIBUTE = "data-harnice-hide-under-overlay"
+# On each device and subsystem in the symbol's system diagram: its refdes.
+# Analyze uses it to tell which one was clicked.
+REFDES_ATTRIBUTE = "data-harnice-refdes"
+# On a placed subsystem: the overlay picked under Trace overlay in its
+# properties. Missing means adopt: show the overlay its parent shows.
+TRACE_OVERLAY_CHOICE_ATTRIBUTE = "trace_overlay"
+# The same on a subsystem inside a symbol's system diagram. Empty means adopt.
+NESTED_TRACE_OVERLAY_CHOICE_ATTRIBUTE = "data-harnice-trace-overlay-choice"
+# The choice that shows no overlay. Overlay names start with a letter or digit.
+NO_TRACE_OVERLAY = "-"
+
+
+def show_trace_overlays(root, current=(), choice=None):
+    """Set which trace overlays show in a subsystem's symbol.
+
+    ``current`` lists the overlays the parent diagram shows. ``choice`` is the
+    overlay picked for this subsystem, or None or "" to adopt ``current``. An
+    overlay the symbol does not have is left out. With none to show, the
+    symbol's wires, mating connectors and harness labels show instead. Each
+    subsystem inside follows its own choice, and adopts from this one.
+
+    Returns the names that show. The block diagram editor does the same in
+    ``showSubsystemTraceOverlay``.
+    """
+    wanted = [choice] if choice else list(current)
+    own = []
+    nested = []
+
+    def walk(el):
+        for child in el:
+            if child.get(NESTED_TRACE_OVERLAY_CHOICE_ATTRIBUTE) is not None:
+                nested.append(child)
+            else:
+                own.append(child)
+                walk(child)
+
+    walk(root)
+    names = [el.get(TRACE_OVERLAY_ATTRIBUTE) for el in own]
+    shown = [name for name in wanted if name in names]
+    for el in own:
+        overlay = el.get(TRACE_OVERLAY_ATTRIBUTE)
+        if overlay is not None:
+            hide = overlay not in shown
+        elif el.get(HIDE_UNDER_OVERLAY_ATTRIBUTE) is not None:
+            hide = bool(shown)
+        else:
+            continue
+        if hide:
+            el.set("display", "none")
+        else:
+            el.attrib.pop("display", None)
+    for el in nested:
+        show_trace_overlays(el, shown, el.get(NESTED_TRACE_OVERLAY_CHOICE_ATTRIBUTE))
+    return shown
+
+
+def adopt_trace_overlays(diagram_text: str, names: list) -> str:
+    """
+    Use this when a macro draws a sheet of the block diagram with some trace overlays.
+
+    Returns the block diagram text with the subsystems set to follow the sheet.
+    One that adopts its overlay shows the ones in ``names`` that it has, and
+    its plain wires when it has none. One with an overlay picked in its
+    properties keeps it.
+
+    **Args:**
+    - ``diagram_text`` (str): The system block diagram SVG.
+    - ``names`` (list): Names of the trace overlays the sheet shows.
+    """
+    root = block_diagram_utils._parse_block_diagram_svg_string(diagram_text).getroot()
+    for el in root.iter():
+        classes = (el.get("class") or "").split()
+        if "component" not in classes or "subsystem" not in classes:
+            continue
+        show_trace_overlays(el, names, el.get(TRACE_OVERLAY_CHOICE_ATTRIBUTE))
+        inner = block_diagram_utils.serialize_svg_element_children(el)
+        diagram_text = block_diagram_utils.replace_svg_element_inner_by_id(
+            diagram_text, el.get("id"), inner
+        )
+    return diagram_text
 
 
 def _literal(node):
@@ -522,7 +608,8 @@ def refresh_system_diagram_primitives(artifact_id: str) -> None:
             el.set("id", prefix + old)
         for el in node.iter():
             for key, value in list(el.attrib.items()):
-                if not value:
+                # data-harnice- attributes hold refdes and trace names, not ids.
+                if not value or key.startswith("data-harnice-"):
                     continue
                 updated = value
                 if value in id_map:
@@ -735,6 +822,12 @@ def system_diagram_primitive_inner_svg(artifact_id=None) -> str:
     Reads ``show_*`` from that symbol's params.json when ``artifact_id`` is
     set. A missing flag shows the layer. False sets ``display="none"`` on it,
     the same as the block-diagram sheet.
+
+    Every overlay in ``trace_overlays/`` is copied in, in place of the block
+    diagram's own traces, and one shows. That is ``skinny-channels`` when
+    ``show_channel_traces`` is on, else ``skinny-circuits`` when
+    ``show_circuit_traces`` is on, else none. A system that places this one
+    sets its own in the subsystem's properties.
     """
     show = {}
     for name in DIAGRAM_SHOW_FLAGS:
@@ -802,6 +895,14 @@ def system_diagram_primitive_inner_svg(artifact_id=None) -> str:
                 el.set("display", "none")
         if (node.get("id") or "").strip() != "devices":
             continue
+        for child in list(node):
+            if "component" in (child.get("class") or "").split():
+                child.set(REFDES_ATTRIBUTE, block_diagram_utils._refdes_from_device_group(child))
+            if "subsystem" in (child.get("class") or "").split():
+                child.set(
+                    NESTED_TRACE_OVERLAY_CHOICE_ATTRIBUTE,
+                    child.get(TRACE_OVERLAY_CHOICE_ATTRIBUTE) or "",
+                )
         if show["show_devices"] and show["show_subsystems"]:
             continue
         for child in list(node):
@@ -811,6 +912,40 @@ def system_diagram_primitive_inner_svg(artifact_id=None) -> str:
                     child.set("display", "none")
             elif "device" in classes and not show["show_devices"]:
                 child.set("display", "none")
+
+    names = [overlay["name"] for overlay in trace_overlays.drawn()]
+    if names:
+        # These traces are the last build's skinny- overlays.
+        for parent in [None, *contents.iter()]:
+            siblings = nodes if parent is None else parent
+            for child in list(siblings):
+                if (child.get("id") or "").strip() == "applied-traces":
+                    siblings.remove(child)
+        for node in nodes:
+            node_id = (node.get("id") or "").strip()
+            if node_id in ("harnesses", "mating-connectors", "harness-segment-refdes-labels"):
+                if show[hide_ids[node_id]]:
+                    node.set(HIDE_UNDER_OVERLAY_ATTRIBUTE, "1")
+        for name in names:
+            overlay_root = block_diagram_utils._parse_block_diagram_svg_file(
+                trace_overlays.path(name)
+            ).getroot()
+            for group in overlay_root.iter():
+                if group.get("id") == "trace-overlay-contents":
+                    group.set("id", f"trace-overlay-{name}")
+                    group.set(TRACE_OVERLAY_ATTRIBUTE, name)
+                    nodes.append(group)
+                    break
+        default = None
+        if show["show_channel_traces"] or show["show_circuit_traces"]:
+            default = names[0]
+        if show["show_circuit_traces"] and "skinny-circuits" in names:
+            default = "skinny-circuits"
+        if show["show_channel_traces"] and "skinny-channels" in names:
+            default = "skinny-channels"
+        everything = ET.Element("g")
+        everything.extend(nodes)
+        show_trace_overlays(everything, [default] if default else [])
 
     chunks = []
     for child in nodes:

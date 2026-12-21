@@ -310,6 +310,8 @@ def find_and_replace_svg_group(
     Extracts the content between group markers in a source SVG file and replaces
     the content between corresponding markers in a destination SVG file. The group
     markers are identified by `{group_name}-contents-start` and `{group_name}-contents-end` IDs.
+    Namespace prefixes the copied content uses, such as `xlink`, are declared on the
+    destination's root tag when missing.
 
     **Args:**
     - `source_svg_filepath` (str): Path to the source SVG file containing the group to copy.
@@ -369,6 +371,22 @@ def find_and_replace_svg_group(
         + replacement_group_content
         + target_svg_content[dest_end_index:]
     )
+
+    # Declare the prefixes the copied content uses (such as xlink:href) on the
+    # destination's root tag. Without that the file is not valid XML.
+    source_root = re.search(r"<svg\b[^>]*>", source_svg_content)
+    if source_root:
+        for prefix, uri in re.findall(r'\sxmlns:([\w.-]+)="([^"]*)"', source_root.group(0)):
+            if not re.search(rf"[\s</]{re.escape(prefix)}:", replacement_group_content):
+                continue
+            target_root = re.search(r"<svg\b[^>]*>", updated_svg_content)
+            if target_root and f"xmlns:{prefix}=" not in target_root.group(0):
+                insert_at = target_root.start() + len("<svg")
+                updated_svg_content = (
+                    updated_svg_content[:insert_at]
+                    + f' xmlns:{prefix}="{uri}"'
+                    + updated_svg_content[insert_at:]
+                )
 
     with open(destination_svg_filepath, "w", encoding="utf-8") as updated_file:
         updated_file.write(updated_svg_content)
@@ -1087,7 +1105,8 @@ def table(
 
     - string or number → text, wrapped at spaces when it is wider than the cell
     - list[str] → multi-line text where the 0th element prints highest within the cell. An element wider than the cell wraps too. Use format key `line_spacing` as needed.
-    - dict → custom
+    - dict with `text` and `url` → the text as above, printed as a link. The whole cell is clickable in a PDF made by the `pdf_generator` macro. A `url` with no scheme, such as `example.com`, gets `https://`. A blank `url` prints plain text.
+    - dict with `instance_name` → a symbol, described below
 
     A row gets taller when wrapped text needs more than its `row_height`. A single word wider than the cell is not split.
 
@@ -1331,15 +1350,20 @@ def table(
 
         return "\n".join(svg_primitives), instances_to_copy_in
 
-    def _draw_cell_rect(x, y, width, height, style):
-        """Generates the SVG for the cell's background and border."""
+    def _draw_cell_rect(x, y, width, height, style, url):
+        """Generates the SVG for the cell's background and border.
+
+        ``data-href`` is read by ``pdf_drawings_utils.add_pdf_links``. An SVG ``<a>``
+        is not used because Inkscape misplaces the link of a cloned one.
+        """
         rect_style = {
             "fill": style["fill_color"],
             "stroke": style["stroke_color"],
             "stroke-width": style["stroke_width"],
         }
         style_str = "; ".join(f"{k}: {v}" for k, v in rect_style.items())
-        return f'<rect x="{x}" y="{y}" width="{width}" height="{height}" style="{style_str}" />'
+        link = f' data-href="{html.escape(url)}"' if url else ""
+        return f'<rect x="{x}" y="{y}" width="{width}" height="{height}" style="{style_str}"{link} />'
 
     # ====================================================================
     # MAIN FUNCTION LOGIC START
@@ -1365,13 +1389,23 @@ def table(
 
     # Wrap the text first, because wrapped text can make its row taller.
     row_cells = []
+    row_urls = []
     row_heights = []
     for row in content_list:
         row_key = row.get("format_key")
         row_height = _resolve_style(row_key, {}, format_dict, columns)["row_height"]
         cells = dict(row.get("columns", {}))
+        urls = {}
         for col in columns:
             content = cells.get(col["name"])
+            if isinstance(content, dict) and "text" in content:
+                url = str(content.get("url") or "").strip()
+                # A PDF viewer reads an address with no scheme as a file path.
+                if url and "://" not in url and not url.startswith("mailto:"):
+                    url = f"https://{url}"
+                urls[col["name"]] = url
+                content = content["text"]
+                cells[col["name"]] = content
             if isinstance(content, (str, int, float)):
                 content = [content]
             if not isinstance(content, list):
@@ -1385,6 +1419,7 @@ def table(
                 text_height = (len(lines) - 1) * style["line_spacing"] + style["font_size"]
                 row_height = max(row_height, text_height + 2 * style["padding"])
         row_cells.append(cells)
+        row_urls.append(urls)
         row_heights.append(row_height)
 
     total_table_height = sum(row_heights)
@@ -1412,9 +1447,13 @@ def table(
             cell_content = row_cells[row_index].get(col_name)
             cell_style = _resolve_style(row_key, col_def, format_dict, columns)
             cell_x_start = col_x_starts[col_index]
+            cell_url = row_urls[row_index].get(col_name)
+            if cell_url:
+                cell_style["text_color"] = "#0000ee"
+                cell_style["font_weight"] = (cell_style["font_weight"] or "") + "U"
 
             rect_svg = _draw_cell_rect(
-                cell_x_start, cell_y_start, col_width, row_height, cell_style
+                cell_x_start, cell_y_start, col_width, row_height, cell_style, cell_url
             )
             row_svg.append(rect_svg)
 
